@@ -425,32 +425,11 @@ Deno.serve(async (req) => {
   }
 
   /**
-   * Returning customers never get a second welcome reward. If a customer has
-   * no rewards at all (for example, they registered while Phase 3 was being
-   * deployed, or the reward insert failed once), issue the one welcome reward
-   * now. The "any reward" check keeps it to one per customer, ever.
+   * Returning customers never receive another welcome reward. Only show their
+   * most recent active code; if they have none, return null.
    */
-  async function ensureWelcomeReward(customer: CustomerRow): Promise<string | null> {
-    const activeCode = await findActiveRewardCode(customer.id);
-    if (activeCode) {
-      return activeCode;
-    }
-
-    if (await hasAnyReward(customer.id)) {
-      return null;
-    }
-
-    if (!template) {
-      console.error("No active reward template for business", business.slug);
-      return null;
-    }
-
-    return issueReward(
-      customer.id,
-      customer.first_name,
-      template,
-      customer.phone,
-    );
+  async function findReturningRewardCode(customerId: string): Promise<string | null> {
+    return await findActiveRewardCode(customerId);
   }
 
   async function updateReturningCustomer(customer: CustomerRow) {
@@ -484,7 +463,7 @@ Deno.serve(async (req) => {
   ): Promise<Response> {
     try {
       await updateReturningCustomer(customer);
-      const rewardCode = await ensureWelcomeReward(customer);
+      const rewardCode = await findReturningRewardCode(customer.id);
       return json({ status: "returning", reward_code: rewardCode });
     } catch (error) {
       console.error("Returning customer update failed:", error);
