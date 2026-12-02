@@ -1,0 +1,246 @@
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
+import { Loader2, MapPin, RefreshCw } from "lucide-react";
+
+import { BrandLogo } from "@/components/BrandLogo";
+import { LandingFrame } from "@/components/LandingFrame";
+import { LandingSkeleton } from "@/components/landing/LandingSkeleton";
+import { LandingStatus } from "@/components/landing/LandingStatus";
+import { PoweredByFooter } from "@/components/PoweredByFooter";
+import { Button } from "@/components/ui/button";
+import { brandGradient, normalizeHexColor, withAlpha } from "@/lib/color";
+import { getBusinessBySlug, getQrCodeForBusiness } from "@/lib/queries";
+import { logScan } from "@/lib/scans";
+import { isSupabaseConfigured } from "@/lib/supabase";
+import type { Business } from "@/lib/types";
+
+type LoadState =
+  | { status: "loading" }
+  | { status: "not-found" }
+  | { status: "error"; configMissing: boolean }
+  | { status: "ready"; business: Business; qrCodeId: string | null };
+
+const DEFAULT_HEADLINE = "Welcome! Your reward is waiting.";
+
+const ClaimRewardModal = lazy(() =>
+  import("@/components/claim/ClaimRewardModal").then((module) => ({
+    default: module.ClaimRewardModal,
+  })),
+);
+
+export default function CustomerLanding() {
+  const { slug } = useParams<{ slug: string }>();
+  const [searchParams] = useSearchParams();
+  const qrCode = searchParams.get("q")?.trim() ?? "";
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [claimMounted, setClaimMounted] = useState(false);
+  const [claimOpen, setClaimOpen] = useState(false);
+  const lastScanKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!slug) {
+      setState({ status: "not-found" });
+      return;
+    }
+
+    setState({ status: "loading" });
+
+    async function loadLandingPage() {
+      try {
+        const business = await getBusinessBySlug(slug!);
+
+        if (cancelled) {
+          return;
+        }
+
+        if (!business) {
+          setState({ status: "not-found" });
+          return;
+        }
+
+        const matchingQrCode = qrCode
+          ? await getQrCodeForBusiness(qrCode, business.id)
+          : null;
+
+        if (cancelled) {
+          return;
+        }
+
+        setState({
+          status: "ready",
+          business,
+          qrCodeId: matchingQrCode?.id ?? null,
+        });
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+
+        if (import.meta.env.DEV) {
+          console.error("Could not load business page:", error);
+        }
+
+        setState({
+          status: "error",
+          configMissing: !isSupabaseConfigured,
+        });
+      }
+    }
+
+    void loadLandingPage();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, qrCode]);
+
+  useEffect(() => {
+    if (state.status !== "ready") {
+      return;
+    }
+
+    const scanKey = `${state.business.id}:${state.qrCodeId ?? "direct"}`;
+    if (lastScanKey.current === scanKey) {
+      return;
+    }
+
+    lastScanKey.current = scanKey;
+    void logScan({
+      businessId: state.business.id,
+      qrCodeId: state.qrCodeId,
+    });
+  }, [state]);
+
+  useEffect(() => {
+    if (state.status !== "ready") {
+      return;
+    }
+
+    const previousTitle = document.title;
+    document.title = `${state.business.name} · LoopQR`;
+
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [state]);
+
+  if (state.status === "loading") {
+    return <LandingSkeleton />;
+  }
+
+  if (state.status === "not-found") {
+    return (
+      <LandingStatus
+        icon={<MapPin className="h-6 w-6" aria-hidden="true" />}
+        title="We couldn't find that business."
+        description="Double-check the QR code or ask the business for a fresh link."
+      />
+    );
+  }
+
+  if (state.status === "error") {
+    return (
+      <LandingStatus
+        icon={<RefreshCw className="h-6 w-6" aria-hidden="true" />}
+        title={
+          state.configMissing
+            ? "This page isn't connected yet."
+            : "We couldn't load this page."
+        }
+        description={
+          state.configMissing
+            ? "The business page is almost ready. Check back soon."
+            : "Please check your connection and give it another try."
+        }
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="w-full bg-white/70"
+            onClick={() => window.location.reload()}
+          >
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
+
+  const { business } = state;
+  const brandColor = normalizeHexColor(business.brand_color);
+  const headline = business.headline?.trim() || DEFAULT_HEADLINE;
+
+  return (
+    <>
+      <LandingFrame backgroundImage={brandGradient(brandColor)}>
+        <div className="flex flex-1 flex-col items-center justify-center pb-2 text-center">
+          <BrandLogo
+            name={business.name}
+            logoUrl={business.logo_url}
+            brandColor={brandColor}
+          />
+
+          <p className="mt-5 max-w-full truncate text-[15px] font-semibold tracking-tight text-stone-700">
+            {business.name}
+          </p>
+
+          <h1 className="mt-9 line-clamp-3 max-w-[17.5rem] text-balance text-[2rem] font-semibold leading-[1.12] tracking-[-0.035em] text-stone-950">
+            {headline}
+          </h1>
+
+          <p className="mt-3 text-[15px] leading-6 text-stone-500">
+            Join in 10 seconds and claim your gift.
+          </p>
+
+          <Button
+            type="button"
+            size="lg"
+            aria-haspopup="dialog"
+            className="mt-10 h-14 w-full rounded-2xl text-base font-semibold text-white shadow-lg transition-[transform,opacity] hover:opacity-90 active:scale-[0.985] focus-visible:ring-stone-900/30 focus-visible:ring-offset-0"
+            style={{
+              backgroundColor: brandColor,
+              boxShadow: `0 16px 30px -18px ${withAlpha(brandColor, 0.85)}`,
+            }}
+            onClick={() => {
+              setClaimMounted(true);
+              setClaimOpen(true);
+            }}
+          >
+            Claim my reward
+          </Button>
+        </div>
+
+        <PoweredByFooter />
+      </LandingFrame>
+
+      {claimMounted ? (
+        <Suspense
+          fallback={
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/35 backdrop-blur-[2px]"
+              role="status"
+              aria-label="Loading reward form"
+            >
+              <Loader2
+                className="h-6 w-6 animate-spin text-white"
+                aria-hidden="true"
+              />
+            </div>
+          }
+        >
+          <ClaimRewardModal
+            open={claimOpen}
+            onOpenChange={setClaimOpen}
+            businessName={business.name}
+            businessSlug={business.slug}
+            brandColor={brandColor}
+            qrCode={qrCode || null}
+          />
+        </Suspense>
+      ) : null}
+    </>
+  );
+}
