@@ -25,6 +25,9 @@ import {
   type ReviewPlatformId,
 } from "@/lib/integrations/reviews";
 import type { FeedbackRow } from "@/lib/dashboard/types";
+import { FeedbackStatsCard } from "@/components/dashboard/FeedbackStatsCard";
+
+
 
 const PLATFORM_ORDER: ReviewPlatformId[] = ["google", "tripadvisor", "yelp"];
 const PLATFORM_LABELS: Record<ReviewPlatformId, string> = {
@@ -159,8 +162,8 @@ function ReviewSettingsForm({ businessId }: { businessId: string }) {
                 <li key={id} className="flex items-center justify-between rounded-control border border-stone-200 bg-white px-3 py-2 text-sm">
                   <span>{PLATFORM_LABELS[id]}</span>
                   <span className="flex gap-1">
-                    <button type="button" aria-label="Move up" onClick={() => movePlatform(id, -1)} disabled={index === 0} className="rounded p-1 text-stone-500 hover:bg-stone-100 disabled:opacity-30">↑</button>
-                    <button type="button" aria-label="Move down" onClick={() => movePlatform(id, 1)} disabled={index === enabledPlatforms.length - 1} className="rounded p-1 text-stone-500 hover:bg-stone-100 disabled:opacity-30">↓</button>
+                    <button type="button" aria-label="Move up" onClick={() => movePlatform(id, -1)} disabled={index === 0} className="rounded p-1 text-stone-500 hover:bg-stone-100 disabled:opacity-30">?</button>
+                    <button type="button" aria-label="Move down" onClick={() => movePlatform(id, 1)} disabled={index === enabledPlatforms.length - 1} className="rounded p-1 text-stone-500 hover:bg-stone-100 disabled:opacity-30">?</button>
                   </span>
                 </li>
               ))}
@@ -185,11 +188,11 @@ function ReviewSettingsForm({ businessId }: { businessId: string }) {
 
           <div className="flex flex-wrap gap-2">
             <Button type="button" className="h-11 bg-stone-900 text-white hover:bg-stone-800" disabled={saving} onClick={() => void handleSave()}>
-              {saving ? "Saving…" : "Save review settings"}
+              {saving ? "Saving�" : "Save review settings"}
             </Button>
             {enabledPlatforms.map((id) => (
               <Button key={id} type="button" variant="outline" className="h-11 bg-white" onClick={() => testLink(id)}>
-                <ExternalLink className="h-4 w-4" aria-hidden="true" /> Test link · {PLATFORM_LABELS[id]}
+                <ExternalLink className="h-4 w-4" aria-hidden="true" /> Test link � {PLATFORM_LABELS[id]}
               </Button>
             ))}
           </div>
@@ -236,9 +239,11 @@ export default function Reviews() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-stone-950 sm:text-3xl">Reviews</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-stone-950 sm:text-3xl">Feedback & Reviews</h1>
         <p className="mt-1.5 text-sm leading-6 text-stone-500">Review platforms and the feedback inbox.</p>
       </div>
+
+<FeedbackStatsCard businessId={businessId} />
 
       <ReviewSettingsForm businessId={businessId} />
 
@@ -292,7 +297,7 @@ export default function Reviews() {
                   <div className="min-w-0">
                     <StarRating rating={row.rating} />
                     <p className="mt-1 text-sm font-medium text-stone-900">
-                      {row.customer_first_name ? `${row.customer_first_name} · ` : ""}
+                      {row.customer_first_name ? `${row.customer_first_name} � ` : ""}
                       {row.comment ?? "No comment"}
                     </p>
                   </div>

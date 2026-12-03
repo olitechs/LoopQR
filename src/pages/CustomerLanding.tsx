@@ -7,6 +7,7 @@ import { LandingFrame } from "@/components/LandingFrame";
 import { LandingSkeleton } from "@/components/landing/LandingSkeleton";
 import { LandingStatus } from "@/components/landing/LandingStatus";
 import { PoweredByFooter } from "@/components/PoweredByFooter";
+import { BrowseMenuSheet } from "@/components/assistant/BrowseMenuSheet";
 import { Button } from "@/components/ui/button";
 import { normalizeHexColor, withAlpha } from "@/lib/color";
 import { getBusinessBySlug, getQrCodeForBusiness } from "@/lib/queries";
@@ -213,7 +214,8 @@ export default function CustomerLanding() {
           </Button>
         </div>
 
-        <PoweredByFooter />
+        <div className="flex justify-center pb-4"><BrowseMenuSheet businessSlug={business.slug} /></div>
+<PoweredByFooter />
       </LandingFrame>
 
       {claimMounted ? (

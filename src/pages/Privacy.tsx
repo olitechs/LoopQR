@@ -48,6 +48,11 @@ export default function Privacy() {
             </section>
 
             <section>
+              <h2 className="text-sm font-semibold text-stone-900">AI assistant</h2>
+              <p className="mt-1.5">If a business enables the menu assistant, your chat messages are processed by an AI provider to answer questions about that business&apos;s menu or services and are stored so the owner can improve service. We do not store payment details. The business owner can delete conversations from the dashboard. The assistant only answers from the business&apos;s own catalog; for allergies, please confirm with the team.</p>
+            </section>
+
+            <section>
               <h2 className="text-sm font-semibold text-stone-900">
                 How it is used
               </h2>

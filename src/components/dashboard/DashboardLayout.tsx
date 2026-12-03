@@ -5,6 +5,7 @@ import {
   MessageSquareText,
   QrCode,
   Settings,
+  Sparkles,
   Star,
   Users,
   Volume2,
@@ -24,9 +25,10 @@ const TABS = [
   { to: "/dashboard/customers", label: "Customers", icon: Users },
   { to: "/dashboard/rewards", label: "Rewards", icon: Gift },
   { to: "/dashboard/messages", label: "Messages", icon: MessageSquareText },
-  { to: "/dashboard/reviews", label: "Reviews", icon: Star },
+  { to: "/dashboard/reviews", label: "Feedback & Reviews", icon: Star },
   { to: "/dashboard/qr-codes", label: "QR codes", icon: QrCode },
   { to: "/dashboard/settings", label: "Settings", icon: Settings },
+  { to: "/dashboard/assistant", label: "Assistant", icon: Sparkles },
 ];
 
 function LoadingScreen() {

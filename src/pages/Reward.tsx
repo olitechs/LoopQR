@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Gift, RefreshCw } from "lucide-react";
 
 import { PoweredByFooter } from "@/components/PoweredByFooter";
+
 import { RewardCard } from "@/components/rewards/RewardCard";
 import { Button } from "@/components/ui/button";
 import { getReward, RewardError, type RewardDetails } from "@/lib/rewards";
