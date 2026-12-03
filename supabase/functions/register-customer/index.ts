@@ -323,10 +323,6 @@ Deno.serve(async (req) => {
   const birthdayMonth = input.birthday_month ?? null;
   const birthdayDay = input.birthday_day ?? null;
   const consentText = `I agree to receive text messages and emails with offers from ${business.name}. Msg & data rates may apply. Reply STOP to opt out.`;
-  const siteBaseUrl =
-    Deno.env.get("SITE_URL")?.replace(/\/+$/, "") ||
-    req.headers.get("origin")?.replace(/\/+$/, "") ||
-    "";
 
   async function findActiveRewardCode(customerId: string): Promise<string | null> {
     const { data, error } = await admin
@@ -346,24 +342,10 @@ Deno.serve(async (req) => {
     return data?.code ?? null;
   }
 
-  async function hasAnyReward(customerId: string): Promise<boolean> {
-    const { count: rewardCount, error } = await admin
-      .from("rewards")
-      .select("id", { count: "exact", head: true })
-      .eq("customer_id", customerId);
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    return (rewardCount ?? 0) > 0;
-  }
-
   async function issueReward(
     customerId: string,
     firstName: string,
     activeTemplate: TemplateRow,
-    phoneNumber: string,
   ): Promise<string | null> {
     const expiresAt = new Date(
       Date.now() + activeTemplate.valid_days * DAY_MS,
@@ -429,6 +411,7 @@ Deno.serve(async (req) => {
       .from("customers")
       .update({
         last_seen_at: now,
+        last_visit_at: now,
         visit_count: (customer.visit_count ?? 1) + 1,
         email: customer.email?.trim() ? customer.email : email,
         birthday_month: hasBirthday
@@ -495,6 +478,7 @@ Deno.serve(async (req) => {
       visit_count: 1,
       created_at: now,
       last_seen_at: now,
+      last_visit_at: now,
     })
     .select(
       "id, first_name, phone, email, birthday_month, birthday_day, visit_count",
@@ -509,7 +493,6 @@ Deno.serve(async (req) => {
           insertedCustomer.id,
           insertedCustomer.first_name,
           template,
-          phone.number,
         );
       } catch (error) {
         console.error("Welcome reward issuance failed:", error);
