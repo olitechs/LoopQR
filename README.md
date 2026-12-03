@@ -1,33 +1,23 @@
 <div align="center">
- 
-<br/>
- 
+
 # LoopQR
- 
-**Turn every scan into a reason to come back.**
- 
-A QR-powered customer loyalty and repeat-visit platform for restaurants, boutiques, and service businesses — no app download required.
- 
-<br/>
- 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-loopqr--alpha.vercel.app-6366f1?style=for-the-badge&logo=vercel&logoColor=white)](https://loopqr-alpha.vercel.app)
-&nbsp;
-[![Status](https://img.shields.io/badge/Status-Active%20Development-f59e0b?style=for-the-badge)](https://github.com/olitechs/LoopQR)
- 
-<br/>
- 
-![React](https://img.shields.io/badge/React_18-20232a?style=flat-square&logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript_5-3178c6?style=flat-square&logo=typescript&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite_6-646cff?style=flat-square&logo=vite&logoColor=white)
-![Supabase](https://img.shields.io/badge/Supabase-3ecf8e?style=flat-square&logo=supabase&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white)
- 
-<br/>
- 
+
+### Turn every scan into a reason to come back.
+
+A QR-powered customer loyalty and repeat-visit platform for restaurants, boutiques, and service businesses.
+
+[Live Demo](https://loopqr-alpha.vercel.app) · [Repository](https://github.com/olitechs/LoopQR)
+
+![React](https://img.shields.io/badge/React-18-149eca?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-6-646cff?logo=vite&logoColor=white)
+![Backend](https://img.shields.io/badge/Backend-Supabase-3ecf8e?logo=supabase&logoColor=white)
+![Status](https://img.shields.io/badge/status-active%20development-f59e0b)
+
 </div>
- 
+
 ---
- 
+
 ## What is LoopQR?
  
 LoopQR is a **multi-tenant QR loyalty platform**. Each business gets branded QR codes they place on tables, receipts, or signage. Guests scan, land on a mobile-first page, share their details once with consent, and receive a unique digital reward card instantly.
