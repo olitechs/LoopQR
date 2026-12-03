@@ -23,8 +23,11 @@ const bodySchema = z.object({
   rating: z.number().int().min(1).max(5),
   comment: z.string().max(2000).nullable().optional(),
   contact_ok: z.boolean().optional(),
+  service_rating: z.number().int().min(1).max(5).nullable().optional(),
+  food_rating: z.number().int().min(1).max(5).nullable().optional(),
+  atmosphere_rating: z.number().int().min(1).max(5).nullable().optional(),
   platform_clicked: z
-    .enum(["google", "tripadvisor", "yelp"])
+    .enum(["google", "tripadvisor", "yelp", "facebook", "other"])
     .nullable()
     .optional(),
   honeypot: z.string().max(2000).optional(),
@@ -114,7 +117,7 @@ async function notifyOwnerOfLowRating(
   }
 
   const siteUrl = resolveSiteUrl(req);
-  const adminUrl = siteUrl ? `${siteUrl}/admin/feedback` : "/admin/feedback";
+  const adminUrl = siteUrl ? `${siteUrl}/dashboard/reviews` : "/dashboard/reviews";
   const body = [
     `New low-rating feedback for ${business.name}.`,
     "",
@@ -124,7 +127,7 @@ async function notifyOwnerOfLowRating(
     `Comment: ${comment ?? "(no comment)"}`,
     `Platform clicked: ${platformClicked ?? "none"}`,
     "",
-    `Review it in the admin: ${adminUrl}`,
+    `Review it in the dashboard: ${adminUrl}`,
   ].join("\n");
 
   try {
@@ -277,6 +280,9 @@ Deno.serve(async (req) => {
     const update: Record<string, unknown> = {};
     if (commentProvided) update.comment = comment;
     if (input.contact_ok !== undefined) update.contact_ok = input.contact_ok;
+    if (input.service_rating !== undefined) update.service_rating = input.service_rating;
+    if (input.food_rating !== undefined) update.food_rating = input.food_rating;
+    if (input.atmosphere_rating !== undefined) update.atmosphere_rating = input.atmosphere_rating;
     if (input.platform_clicked !== undefined) {
       update.platform_clicked = input.platform_clicked;
     }
@@ -345,6 +351,9 @@ Deno.serve(async (req) => {
       comment,
       contact_ok: contactOk,
       platform_clicked: platformClicked,
+      service_rating: input.service_rating ?? null,
+      food_rating: input.food_rating ?? null,
+      atmosphere_rating: input.atmosphere_rating ?? null,
       status: "new",
     })
     .select("id, rating, comment, contact_ok, platform_clicked, status")

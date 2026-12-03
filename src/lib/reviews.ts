@@ -146,6 +146,9 @@ export interface SubmitFeedbackInput {
   rating: number;
   comment?: string | null;
   contactOk?: boolean;
+  serviceRating?: number | null;
+  foodRating?: number | null;
+  atmosphereRating?: number | null;
   platformClicked?: ReviewPlatformId | null;
   honeypot?: string;
 }
@@ -175,6 +178,10 @@ export async function submitFeedback(
   if (input.platformClicked !== undefined) {
     payload.platform_clicked = input.platformClicked;
   }
+  if (input.serviceRating != null) payload.service_rating = input.serviceRating;
+  if (input.foodRating != null) payload.food_rating = input.foodRating;
+  if (input.atmosphereRating != null) payload.atmosphere_rating = input.atmosphereRating;
+  if (input.contactOk != null) payload.contact_ok = input.contactOk;
 
   const { data, error } = await supabase.functions.invoke<SubmitFeedbackResult>(
     "submit-feedback",
