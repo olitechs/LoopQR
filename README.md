@@ -1,362 +1,420 @@
+<div align="center">
+
 # LoopQR
 
-Multi-tenant QR-to-repeat-customer app. The repository currently contains **Phase 1** (public landing pages + QR tools), **Phase 2** (customer capture form + protected `customers` table), and **Phase 3** (digital reward cards, public reward page, and staff redemption).
+### Turn every scan into a reason to come back.
 
-Messaging is **mock-only** in Phase 3. Nothing is sent by SMS or email yet.
+A QR-powered customer loyalty and repeat-visit platform for restaurants, boutiques, and service businesses.
 
-## Routes
+[Live Demo](https://loopqr-alpha.vercel.app) · [Repository](https://github.com/olitechs/LoopQR)
 
-- `/b/:slug` — public, branded customer landing page. Optional `?q=<qr_code>` links a scan to its QR label.
-- `/r/:code` — public reward page. Shows the customer's gift card, `noindex`, and a friendly not-found state.
-- `/staff/redeem/:slug` — staff-only redemption flow (PIN → scan/enter code → confirm → redeem).
-- `/admin/qr` — temporary QR tools page (no auth yet), with a **Staff redeem** link for each business.
-- `/privacy` — short privacy page linked from the landing footer.
-- `/terms` — placeholder terms page linked from the consent checkbox.
-- `/` redirects to `/admin/qr` for convenience.
+![React](https://img.shields.io/badge/React-18-149eca?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-6-646cff?logo=vite&logoColor=white)
+![Supabase](https://img.shields.io/badge/Backend-Supabase-3ecf8e?logo=supabase&logoColor=white)
+![Status](https://img.shields.io/badge/status-active%20development-orange)
 
-## 1. Install
+</div>
 
-```bash
+---
+
+## Overview
+
+**LoopQR** turns an ordinary QR scan into a customer relationship. A customer scans a business-branded QR code, opens a mobile-friendly landing page, shares their details with consent, and receives a digital reward. On a later visit, staff can look up and redeem that reward. The platform also includes a mock-only messaging queue and scheduled retention automations.
+
+The application is built as a multi-business foundation: business, QR, customer, reward, template, automation, and message records are scoped to the relevant business.
+
+> **Development status:** Phases 1–5 are represented in the current repository. Messaging is deliberately simulation-only. The admin QR tools page is temporary and does not yet have sign-in. Do not use this deployment for real customer campaigns or as a production-ready staff system.
+
+## At a glance
+
+| Capability | What it does |
+| --- | --- |
+| Branded QR landing pages | Each business has its own public page and QR labels |
+| Customer capture | Validates customer details and records consent |
+| Digital rewards | Issues a unique reward code and shareable reward card |
+| Staff redemption | PIN-protected lookup and one-time redemption |
+| Message queue | Stores welcome, reminder, and win-back messages |
+| Retention automations | Generates due reward reminders and inactive-customer campaigns |
+| Test safeguards | Mock-only sender, test allowlist, consent checks, and duplicate prevention |
+
+## Product workflows
+
+### 1. QR scan to customer reward
+
+~~~mermaid
+flowchart TD
+    A["Business creates or selects a QR code"] --> B["Customer scans QR"]
+    B --> C["Branded business landing page"]
+    C --> D["Customer opens claim form"]
+    D --> E{"Valid details and consent?"}
+    E -- "No" --> F["Show validation feedback"]
+    F --> D
+    E -- "Yes" --> G["register-customer Edge Function"]
+    G --> H{"Existing customer?"}
+    H -- "Yes" --> I["Update visit details"]
+    I --> J["Show existing active reward, if available"]
+    H -- "No" --> K["Create customer record"]
+    K --> L["Issue one welcome reward"]
+    L --> M["Queue welcome message"]
+    M --> N["Show digital reward card"]
+~~~
+
+### 2. Staff reward redemption
+
+~~~mermaid
+flowchart TD
+    A["Staff opens business redemption page"] --> B["Enter staff PIN"]
+    B --> C{"PIN valid?"}
+    C -- "No" --> D["Show error and rate-limit attempts"]
+    D --> B
+    C -- "Yes" --> E["Scan QR or enter reward code"]
+    E --> F["redeem-reward Edge Function"]
+    F --> G{"Reward belongs to this business and is active?"}
+    G -- "No" --> H["Show invalid, expired, or already redeemed"]
+    G -- "Yes" --> I["Confirm redemption"]
+    I --> J["Redeem once"]
+    J --> K["Update visit information"]
+    K --> L["Show completion state"]
+~~~
+
+### 3. Messaging and retention automation
+
+~~~mermaid
+flowchart TD
+    A["Customer or scheduled runner creates a queue item"] --> B["message_log"]
+    B --> C["run-automations selects due items"]
+    C --> D["send-message claims one item"]
+    D --> E{"Channel enabled and consent valid?"}
+    E -- "No" --> F["Skip with reason"]
+    E -- "Yes" --> G{"Opted out or outside allowed test rules?"}
+    G -- "Yes" --> F
+    G -- "No" --> H{"Marketing quiet hours or frequency cap?"}
+    H -- "Yes" --> I["Defer or skip"]
+    H -- "No" --> J["Mock provider records simulation"]
+    J --> K["Log MOCK_ONLY_NOT_DELIVERED"]
+~~~
+
+The current automation runner generates **reward-expiry reminders** and **win-back candidates**. Birthday campaigns and review requests are not active in the runner. The sender refuses non-mock mode, so a simulated sent status does **not** mean a message was delivered.
+
+## Application routes
+
+| Route | Purpose | Access / notes |
+| --- | --- | --- |
+| / | Redirects to the QR tools page | Convenience redirect |
+| /admin/qr | Lists sample businesses and downloadable QR codes | Temporary tools page; no sign-in yet |
+| /b/:slug | Public business landing page | Optional ?q=QR_CODE records the originating QR label |
+| /r/:code | Public digital reward card | Uses noindex, nofollow |
+| /staff/redeem/:slug | Staff reward lookup and redemption | Business staff PIN |
+| /privacy | Privacy information | Public |
+| /terms | Terms placeholder | Public |
+
+## Technology
+
+| Layer | Tools |
+| --- | --- |
+| Frontend | React 18, TypeScript, Vite |
+| Styling and UI | Tailwind CSS, Radix UI, Vaul, Lucide |
+| Forms and validation | React Hook Form, Zod |
+| Routing | React Router |
+| Backend | Supabase Database, Row Level Security, Edge Functions |
+| Data access | Supabase JavaScript client |
+| QR generation and scanning | qrcode, qrcode.react, html5-qrcode |
+| Phone validation | libphonenumber-js |
+
+## Architecture
+
+~~~mermaid
+flowchart LR
+    subgraph Browser["Customer and staff browser"]
+        A["React application"]
+        B["Public pages and staff tools"]
+        A --> B
+    end
+
+    subgraph Supabase["Supabase project"]
+        C["PostgreSQL + RLS"]
+        D["register-customer"]
+        E["get-reward"]
+        F["redeem-reward"]
+        G["run-automations"]
+        H["send-message"]
+        I["message_log"]
+    end
+
+    B -->|"Anon key: permitted public operations"| C
+    B --> D
+    B --> E
+    B --> F
+    D --> C
+    E --> C
+    F --> C
+    G --> C
+    G --> H
+    H --> C
+    D --> I
+    G --> I
+~~~
+
+### Edge Functions
+
+| Function | Responsibility |
+| --- | --- |
+| register-customer | Validates customer submission, creates or updates the customer, issues the first reward, and queues welcome messages |
+| get-reward | Returns safe public reward-card data and handles expiry-on-read |
+| redeem-reward | Verifies the staff PIN and performs reward lookup or one-time redemption |
+| run-automations | Generates due reminder and win-back queue rows, then invokes the internal sender |
+| send-message | Claims and processes one queued message in mock mode |
+
+## Phase map
+
+| Phase | Scope | Current repository status |
+| --- | --- | --- |
+| 1 — QR foundation | Business landing pages, QR codes, scan records, seed businesses | Implemented |
+| 2 — Customer capture | Validated form, consent records, customer storage, rate limiting | Implemented |
+| 3 — Rewards | Reward templates, digital cards, public reward page, staff PIN redemption | Implemented |
+| 4 — Messaging foundation | Templates, automation settings, message log, test-mode sender, opt-out and quiet-hour checks | Implemented in mock mode |
+| 5 — Retention automation | Reward reminders, win-back candidate generation, duplicate protection, queue processing | Implemented in mock mode |
+| Next increments | Authenticated business dashboard, staff accounts, provider integrations, reporting, and additional campaign types | Not production-enabled |
+
+## Getting started
+
+### Requirements
+
+- Node.js 18 or later
+- npm
+- A Supabase project
+- Supabase CLI (optional, for migrations and function deployment)
+
+### 1. Clone and install
+
+~~~bash
+git clone https://github.com/olitechs/LoopQR.git
+cd LoopQR
 npm install
-```
+~~~
 
-## 2. Create the database
+### 2. Configure the frontend
 
-In your Supabase project, open **SQL Editor** and run these migrations in order:
+Copy the example environment file:
 
-```text
-supabase/migrations/20261203000000_phase1_init.sql
-supabase/migrations/20261204000000_phase2_customers.sql
-supabase/migrations/20261205000000_phase3_rewards.sql
-```
+~~~bash
+cp .env.example .env
+~~~
 
-Or, with the Supabase CLI linked to your project:
+On Windows PowerShell:
 
-```bash
-supabase db push
-```
+~~~powershell
+Copy-Item .env.example .env
+~~~
 
-Phase 1 creates `businesses`, `qr_codes`, and `scans`, enables RLS, and seeds three sample businesses and seven QR codes.
+Set the public Supabase project URL, the **anon** key, and the URL used to build QR links:
 
-Phase 2 creates:
+~~~env
+VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+VITE_SITE_URL=http://localhost:5173
+~~~
 
-- `customers` — one row per `(business_id, phone)`, with consent metadata, birthday, visit count, and the originating QR code.
-- `customer_submission_attempts` — a non-tenant-scoped table used by the Edge Function for per-IP rate limiting (hashed IPs only).
+Only the public anon key belongs in frontend configuration. **Never put a Supabase service-role key or internal function secret in a VITE_ variable.**
 
-Phase 3 creates:
+### 3. Apply database migrations
 
-- `businesses.staff_pin_hash` — a bcrypt hash, nullable. Public column grants exclude it, so the anon key can never read it.
-- `reward_templates` — the offer definition (`free_item`, `percent`, `amount`, or `custom`), validity window, terms, and active flag.
-- `rewards` — one row per issued reward: unique `code`, `status` (`active` / `redeemed` / `expired`), issue/expiry/redeemed timestamps, and optional `redeemed_by`.
-- `function_rate_attempts` — hashed-IP attempt log for the public reward lookup and failed staff PINs.
-- One active template per sample business:
-  - Bella Casa — **Free appetizer**, 14 days
-  - Luna Boutique — **10% off your next purchase**, 30 days
-  - Glow Studio — **Free add-on service**, 30 days
-- A demo staff PIN of `1234` for each business (bcrypt, cost 10). **Change this before using a real venue.**
+In the Supabase Dashboard, open **SQL Editor** and apply the migration files in timestamp order:
 
-Reward tables have RLS enabled, no public policies, and no privileges for `anon` or `authenticated`. All reward reads/writes go through service-role Edge Functions.
+1. supabase/migrations/20261203000000_phase1_init.sql
+2. supabase/migrations/20261204000000_phase2_customers.sql
+3. supabase/migrations/20261205000000_phase3_rewards.sql
+4. supabase/migrations/20261206000000_phase4_messaging.sql
+5. supabase/migrations/20261207000000_phase4_test_mode.sql
+6. supabase/migrations/20261208000000_phase4_automation_cadence.sql
+7. supabase/migrations/20261209000000_restrict_rls_helper.sql
 
-## 3. Deploy the Edge Functions
+Review each migration before applying it to a non-test project. The first migration seeds sample businesses and QR codes; later migrations add customer, reward, messaging, and automation structures.
 
-The browser invokes three functions. Each function uses `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, which Supabase injects automatically. Do not add the service-role key to `.env` or any `VITE_*` variable.
+### 4. Deploy the Edge Functions
 
-With the CLI linked to your project:
+From the repository root, link the Supabase CLI to your project, then deploy:
 
-```bash
+~~~bash
 supabase functions deploy register-customer
 supabase functions deploy get-reward
 supabase functions deploy redeem-reward
-```
+supabase functions deploy send-message
+supabase functions deploy run-automations
+~~~
 
-Or in the Supabase dashboard: **Edge Functions → Create function**, then paste each folder's `index.ts`.
+Keep the default JWT verification enabled. Supabase provides SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to Edge Functions. The service-role key must remain server-side.
 
-Keep JWT verification enabled (the default). `supabase-js` sends the anon key when invoking the functions, which is enough to pass the gateway check without exposing the service role.
+### 5. Set test-mode function secrets
 
-### What each function does
+Configure the following in **Supabase → Edge Functions → Secrets** (or with the Supabase CLI):
 
-- `register-customer` — validates the Phase 2 form. A new customer gets exactly one welcome reward from the business's active template. A returning customer never gets a second welcome reward; the function returns their most recent active code, or `null`.
-- `get-reward` — public. Returns only the business name/logo/brand color, reward title/description/terms/status/expiry/code, and the customer's first name. Expires overdue rewards on read and limits lookups to 30 per IP per minute.
-- `redeem-reward` — staff. Verifies the bcrypt PIN, then performs a `lookup` or an atomic `redeem`. A redeem only succeeds for an active, unexpired reward that belongs to that business. It also increments `customers.visit_count` and updates `last_seen_at`. Five failed PINs per IP per 15 minutes return `429`.
+| Secret | Purpose |
+| --- | --- |
+| SITE_URL | Public origin used to build reward links |
+| MESSAGING_MODE | Must remain mock |
+| TEST_MODE | Keep true during testing |
+| TEST_ALLOWLIST | Comma-separated test email addresses and phone numbers |
+| MESSAGE_INTERNAL_SECRET | Private shared secret used by the internal sender |
+| AUTOMATION_RUNNER_SECRET | Private secret required to invoke the automation runner |
 
-## 4. Configure environment variables
+Generate unique values for the two internal secrets and store them securely. Do not commit them, paste them into source files, or expose them in browser code.
 
-Copy `.env.example` to `.env` and fill in:
+### 6. Start the application
 
-```env
-VITE_SUPABASE_URL=https://your-project-ref.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
-VITE_SITE_URL=http://localhost:5173
-```
-
-Use the **anon** key only.
-
-`SITE_URL` is read by `register-customer` when building the `/r/:code` link in the mock message. Set it as an Edge Function secret if it differs from the request origin:
-
-```bash
-supabase secrets set SITE_URL=https://your-domain.com
-```
-
-## 5. Run
-
-```bash
+~~~bash
 npm run dev
-```
+~~~
 
-Open `http://localhost:5173/admin/qr`.
+Open [http://localhost:5173/admin/qr](http://localhost:5173/admin/qr).
 
-### Testing from a phone
+For a phone on the same Wi-Fi network, set VITE_SITE_URL to your computer's LAN address, then start Vite with:
 
-A phone cannot reach `localhost` on your computer. Use your computer's LAN IPv4 address:
+~~~bash
+npm run dev -- --host
+~~~
 
-1. Set `VITE_SITE_URL=http://192.168.x.x:5173` (your LAN address) in `.env`.
-2. Run `npm run dev -- --host`.
-3. Restart the dev server after changing `.env`.
-4. Open `/admin/qr` and download a QR code.
-5. Scan it with a phone on the same Wi-Fi.
+Restart the dev server after changing environment variables.
 
-## Changing a staff PIN
+### 7. Build for verification
 
-Generate a bcrypt hash locally:
+~~~bash
+npm run build
+npm run preview
+~~~
 
-```bash
-npm run hash-pin -- 1234
-```
+## Database overview
 
-Then update the business:
+| Table | Purpose |
+| --- | --- |
+| businesses | Business identity, branding, timezone, channel settings, and staff PIN hash |
+| qr_codes | Business QR labels and codes |
+| scans | QR landing-page scan records |
+| customers | Customer profile, contact consent, birthday, visit count, and visit timestamps |
+| customer_submission_attempts | Hashed-IP submission rate-limit records |
+| reward_templates | Business reward definitions and validity rules |
+| rewards | Issued reward codes, status, expiry, and redemption timestamps |
+| function_rate_attempts | Hashed-IP rate-limit records for protected function flows |
+| message_templates | Business-specific SMS and email templates |
+| automations | Campaign trigger, delay, channel, and active settings |
+| message_log | Queue, processing status, attempts, and mock provider results |
 
-```sql
-update public.businesses
-set staff_pin_hash = '<hash from the command above>'
-where slug = 'bella-casa';
-```
+Sensitive reward, customer, and messaging operations are handled through Edge Functions using server-side credentials. Keep RLS enabled and do not add broad public policies to work around protected tables.
 
-The PIN is 4–8 digits. Staff enter it once per device and it stays in `sessionStorage` for 8 hours. A wrong PIN clears the saved value.
+## Messaging and automation safeguards
 
-## Changing a reward template
+The current deployment is a **test harness**, not a live messaging integration.
 
-The newest active template with the earliest `created_at` is used for new signups. Deactivate an old template and insert a new one:
+- MESSAGING_MODE must stay set to mock; the sender rejects other modes.
+- TEST_MODE should stay true.
+- TEST_ALLOWLIST restricts simulated sends to explicitly listed test contacts.
+- The sender checks channel enablement, recorded consent, opt-out status, and marketing quiet hours.
+- Marketing messages are subject to a frequency cap.
+- Queue rows use a unique customer/automation/channel/reference combination to prevent duplicate campaign entries.
+- The sender claims a queue row before processing and limits retry attempts.
+- A mock message is recorded with a mock: provider ID and MOCK_ONLY_NOT_DELIVERED.
 
-```sql
-update public.reward_templates
-set active = false
-where business_id = (select id from public.businesses where slug = 'bella-casa');
+**Do not interpret a mock sent status as a delivered SMS or email.** No Twilio, Resend, or other live provider is configured in this repository.
 
-insert into public.reward_templates
-  (business_id, title, description, type, value, valid_days, terms)
-select id, 'Free dessert', 'One free dessert with any entrée.', 'free_item', null, 14,
-       'One per customer.'
-from public.businesses
-where slug = 'bella-casa';
-```
+## Test checklist
 
-Already-issued rewards keep the expiry and title they were created with.
+Use dedicated test records and allowlisted test contacts.
 
-## Mock messaging
+### QR and customer capture
 
-Phase 3 ships only a mock `MessagingProvider`:
+- [ ] Open /b/bella-casa, /b/luna-boutique, and /b/glow-studio.
+- [ ] Scan a QR with a label query, such as /b/bella-casa?q=bella-table-1.
+- [ ] Submit valid test customer details with consent.
+- [ ] Confirm a new customer receives one welcome reward.
+- [ ] Submit the same phone again and confirm no second welcome reward is issued.
 
-- Edge Function copy: `supabase/functions/_shared/messaging.ts`
-- Browser mirror: `src/lib/integrations/messaging.ts`
+### Reward and redemption
 
-After a reward is issued, `register-customer` logs a line to the function logs:
+- [ ] Open /r/REWARD_CODE and verify the reward details and status.
+- [ ] Confirm the public reward response does not expose phone or email.
+- [ ] Open /staff/redeem/BUSINESS_SLUG and test a valid staff PIN.
+- [ ] Redeem an active reward and confirm it cannot be redeemed again.
+- [ ] Confirm expired and cross-business reward codes are rejected.
+- [ ] Test incorrect PIN rate limiting.
 
-```text
-[messaging:mock] SMS to +1***42: Hi Jamie! Your Free appetizer at Bella Casa is ready: https://your-domain.com/r/JA-7K2Q
-```
+### Messaging and automation
 
-View it with:
+- [ ] Confirm welcome messages enter message_log.
+- [ ] Invoke run-automations using the private runner secret.
+- [ ] Confirm eligible win-back and reward-reminder candidates are queued.
+- [ ] Run the automation again and confirm duplicate rows are not created.
+- [ ] Confirm non-consented, opted-out, disabled-channel, and non-allowlisted contacts are not simulated.
+- [ ] Confirm mock results include MOCK_ONLY_NOT_DELIVERED.
+- [ ] Confirm no real SMS or email is sent.
 
-```bash
-supabase functions logs register-customer
-```
+## Security notes
 
-or in the dashboard under **Edge Functions → register-customer → Logs**. Real Twilio/Resend providers arrive in Phase 4.
+- Never commit .env, .env.local, production credentials, service-role keys, or internal secrets.
+- Use only the Supabase anon key in browser code.
+- Keep service-role operations inside trusted Edge Functions.
+- Keep RLS enabled; avoid public read access to customer, reward, staff PIN, and message tables.
+- Change sample staff PINs before any real-world trial.
+- The /admin/qr page currently has no authentication. Do not expose it as a production administration console.
+- Use synthetic customer records for testing and follow applicable privacy and messaging-consent requirements before any real deployment.
 
-## Phase 1 acceptance checks
+## Project structure
 
-- Open `/b/bella-casa`, `/b/luna-boutique`, `/b/glow-studio` — each uses a different color, name, and database headline.
-- Open `/b/bella-casa?q=bella-table-1`, then check Supabase:
+~~~text
+LoopQR/
+├── public/                  # Public static assets
+├── scripts/                 # Local helper scripts
+├── src/
+│   ├── components/          # Shared UI and feature components
+│   ├── hooks/               # React hooks
+│   ├── lib/                 # Supabase, QR, phone, reward, and data helpers
+│   └── pages/               # Landing, reward, staff, admin, and policy pages
+├── supabase/
+│   ├── functions/
+│   │   ├── _shared/         # Shared Edge Function modules
+│   │   ├── get-reward/
+│   │   ├── redeem-reward/
+│   │   ├── register-customer/
+│   │   ├── run-automations/
+│   │   └── send-message/
+│   └── migrations/          # Ordered database migrations
+├── .env.example             # Safe environment-variable template
+├── package.json
+└── README.md
+~~~
 
-  ```sql
-  select business_id, qr_code_id, user_agent, created_at
-  from public.scans
-  order by created_at desc
-  limit 10;
-  ```
+## Useful commands
 
-- Open `/b/not-a-business` — the friendly not-found state should render.
-- Resize to desktop — the same landing layout should sit in a 390px phone card.
+| Command | Description |
+| --- | --- |
+| npm install | Install dependencies |
+| npm run dev | Start the Vite development server |
+| npm run dev -- --host | Expose the dev server on the local network |
+| npm run build | Run TypeScript checks and create a production build |
+| npm run preview | Preview the production build locally |
+| npm run hash-pin -- 1234 | Generate a bcrypt hash for a staff PIN |
 
-## Phase 2 acceptance checks
+## Contributing
 
-1. Open `/b/bella-casa?q=bella-table-1` in a **390px** viewport.
-2. Tap **Claim my reward**.
-   - The bottom sheet opens, first name is focused, the submit button is disabled, and the page behind it does not scroll.
-   - Pressing Escape or swiping down closes it.
-3. Type an invalid phone such as `123` and tab away — an inline error appears under the phone field.
-4. Fill the form:
-   - First name: `Jamie`
-   - Phone: `(415) 555-2671` (valid US test number; `+14155552671`)
-   - Email and birthday are optional
-   - Check the consent box
-5. Submit. The screen should show a reward card and **You're in, Jamie!**
-6. In Supabase, confirm:
+LoopQR is under active development. Before opening a pull request:
 
-   ```sql
-   select business_id, first_name, phone, email, birthday_month, birthday_day,
-          visit_count, consent_sms, consent_email, consent_text, created_at
-   from public.customers
-   order by created_at desc;
-   ```
+1. Keep changes scoped and avoid unrelated refactors.
+2. Add or update migrations when the database contract changes.
+3. Preserve business scoping and Row Level Security.
+4. Keep secrets out of source control.
+5. Run npm run build and the relevant acceptance checks.
+6. Document changes to Edge Functions, routes, and workflows.
 
-7. Confirm the API is not publicly readable. With the anon key, this must return no rows or a permission error:
+## License
 
-   ```bash
-   curl "https://<project>.supabase.co/rest/v1/customers?select=*" \
-     -H "apikey: <anon-key>" -H "Authorization: Bearer <anon-key>"
-   ```
+No license file is currently present in the repository. All rights are reserved by default unless a license is added. Contact the repository owner before redistributing or reusing the project.
 
-8. Rate limiting: six submissions from the same IP within an hour return `429` on the sixth. Entries older than one hour are ignored by the count, so the table can be pruned periodically:
+---
 
-   ```sql
-   delete from public.customer_submission_attempts
-   where created_at < now() - interval '24 hours';
-   ```
+<div align="center">
 
-   Note that the limit is per public IP. Customers on the same venue Wi-Fi share one IP, so a busy venue can hit the limit; adjust `RATE_LIMIT` in the Edge Function if that becomes a problem.
+**LoopQR** · Built for better customer connections.
 
-The consent text stored on each row is built on the server:
+[View the repository](https://github.com/olitechs/LoopQR) · [Open the live demo](https://loopqr-alpha.vercel.app)
 
-> I agree to receive text messages and emails with offers from {business name}. Msg & data rates may apply. Reply STOP to opt out.
-
-## Phase 3 acceptance checks
-
-Use a fresh phone number for the first step (`(415) 555-01xx` is reserved for testing).
-
-1. **New signup issues one reward**
-   - Open `/b/bella-casa`, tap **Claim my reward**, submit a new name and phone.
-   - The success sheet immediately shows a digital gift card with a code like `JA-7K2Q`, a QR code, **Valid until**, terms, an **Active** badge, and **Save this link**.
-   - The code starts with the customer's initials and uses only `A–Z` and `2–9` after the dash.
-   - Tap **Save this link** — it copies `/r/<code>`.
-2. **Reopening the link shows the same card**
-   - Open the copied `/r/<code>` URL in a new tab.
-   - The code, reward, business, and expiry match the success card.
-   - The page has `<meta name="robots" content="noindex, nofollow">`.
-3. **Same phone gets no second welcome reward**
-   - Submit the form again with the same phone.
-   - The screen says **Welcome back, Jamie!** and shows the same card/code.
-   - `select count(*) from public.rewards where customer_id = '<id>';` stays `1`.
-4. **Staff redeem exactly once**
-   - Open `/staff/redeem/bella-casa` from **Admin → QR → Staff redeem**.
-   - Enter PIN `1234`, then the code (or use **Scan QR**).
-   - The confirmation card shows the customer, reward, status, and expiry.
-   - Tap **Mark as redeemed** — a checkmark and **Next customer** appear.
-   - Reopen `/r/<code>`: the card shows **Redeemed** with the date.
-   - Look the code up again: the page reports that it was already redeemed, and a second redeem returns “Already redeemed”.
-5. **Wrong PIN is limited**
-   - Enter a wrong PIN. The app returns to the PIN step with **Incorrect PIN. Try again.** and clears the saved PIN.
-   - Five wrong PINs from the same IP within 15 minutes return `429` until the window passes.
-6. **Cross-business and expired codes are blocked**
-   - A Bella Casa code looked up at `/staff/redeem/glow-studio` returns “No reward with that code at this business.”
-   - An expired reward shows **Expired** and has no redeem button. Redemption returns `410`.
-7. **No customer contact data is exposed**
-   - `get-reward` returns only the fields listed above. It never returns `phone` or `email`.
-   - With the anon key, these must return no rows or a permission error:
-
-   ```bash
-   curl "https://<project>.supabase.co/rest/v1/rewards?select=*" \
-     -H "apikey: <anon-key>" -H "Authorization: Bearer <anon-key>"
-
-   curl "https://<project>.supabase.co/rest/v1/businesses?select=staff_pin_hash" \
-     -H "apikey: <anon-key>" -H "Authorization: Bearer <anon-key>"
-   ```
-
-8. **Check the database**
-
-   ```sql
-   select r.code, r.status, r.issued_at, r.expires_at, r.redeemed_at,
-          t.title, c.first_name, c.visit_count
-   from public.rewards r
-   join public.reward_templates t on t.id = r.template_id
-   join public.customers c on c.id = r.customer_id
-   order by r.issued_at desc;
-
-   select scope, success, count(*)
-   from public.function_rate_attempts
-   group by scope, success;
-   ```
-
-   A redeem increments `visit_count` and updates `last_seen_at`. `redeemed_by` stays `null` because Phase 3 does not have staff accounts yet.
-
-9. **Mock message is logged**
-   - Confirm the `[messaging:mock] SMS ...` line in the `register-customer` logs (see above).
-
-The rate-limit table can be pruned in the same way as Phase 2:
-
-```sql
-delete from public.function_rate_attempts
-where created_at < now() - interval '24 hours';
-```
-
-## What Phase 1 includes
-
-- Mobile-first landing page, designed at 390px with no scrolling.
-- Brand color, logo, name, headline, and gradient all come from Supabase.
-- Loading skeleton and friendly not-found/error states.
-- One `scans` insert per landing-page visit (QR code linked when `?q=` is valid).
-- RLS policies and seed data.
-- Admin QR list with generated QR images and PNG downloads.
-- Responsive desktop presentation as a centered phone-width card.
-
-## What Phase 2 includes
-
-- Mobile bottom sheet (vaul) and desktop centered dialog (Radix), both brand-colored.
-- React Hook Form + Zod validation with inline errors on blur and submit.
-- International phone input via `libphonenumber-js` (US default, E.164 on submit).
-- Optional email and month/day birthday, honeypot field, required consent.
-- Accessible focus handling: first-name autofocus, focus trap, Escape and swipe close, internal scrolling.
-- `register-customer` Edge Function with server-side validation, business lookup, returning-customer updates, and hashed-IP rate limiting.
-- Lazy-loaded modal chunk so the landing page's initial bundle stays small.
-
-## What Phase 3 includes
-
-- `reward_templates`, `rewards`, and hashed-IP rate-limit schema, with no public access.
-- One welcome reward per customer, ever, with a partial unique index as a concurrency safety net.
-- Crypto-secure reward codes (`XX-XXXX`, 31-character alphabet), collision retries, and an `LQ` initials fallback.
-- Reusable premium gift-card component with brand gradient, ticket notches, monospace code + copy, QR, expiry, terms, status stamps, and a disabled wallet button.
-- Public `/r/:code` reward page with expiry-on-read and per-IP lookup limiting.
-- Staff `/staff/redeem/:slug` flow with numeric keypad, 8-hour session PIN, manual code entry, html5-qrcode camera scanning, confirmation, exactly-once redemption, and error states.
-- Staff redeem links on the admin QR page.
-- Mock messaging provider that logs reward links to the Edge Function logs.
-
-## Not included yet (Phase 4 candidates)
-
-- Auth, tenant dashboards, customer lists, and staff accounts/audit trails.
-- Real Twilio/Resend providers, delivery receipts, opt-out handling, and campaign automations.
-- Apple/Google Wallet passes and the wallet button.
-- Reward editing UI, campaign scheduling, and multiple active templates.
-- Reviews, POS integration, analytics, tenant settings, and logo uploads.
-- Automated pruning/cron for rate-limit and submission-attempt tables.
-
-## Phase 5 — scheduled automation queue (mock-only)
-
-The Phase 5 runner now generates due campaign messages before processing the queue:
-
-- **Reward reminders:** queues a reminder for an active reward on the configured local calendar date before expiry (`before_expiry` delay).
-- **Win-back:** queues a message when a customer has been inactive for the configured number of days. The seeded cadence is 7 days for restaurants, 30 days for services, and 45 days for boutiques.
-- Each campaign uses the active business-specific message template and automation settings.
-- Only enabled channels with recorded customer consent, a contact address, and no channel opt-out are queued.
-- A unique `(customer_id, automation_key, channel, reference_id)` key prevents duplicate campaign entries. Win-back references the customer's last-visit timestamp; reward reminders reference the reward code.
-- The runner still requires `AUTOMATION_RUNNER_SECRET`, calls the internal sender with `MESSAGE_INTERNAL_SECRET`, and refuses any messaging mode other than `mock`.
-
-Birthday campaigns are not generated yet. They need a yearly birthday-reward issuance rule that is compatible with the existing one-reward-per-customer/template uniqueness constraint. Review requests remain inactive. No cron schedule or real provider is enabled by this phase; invoke the runner manually during acceptance testing.
-
-### Phase 5 acceptance checks
-
-1. Use a dedicated test customer whose last visit is older than that business's win-back delay and whose test contact addresses are in `TEST_ALLOWLIST`.
-2. Invoke `run-automations` with the runner secret. Confirm `generation.inserted` reports the new queued candidates and `processed.simulated` reports mock processing.
-3. Query `message_log` for the test customer. Confirm campaign rows have `status = 'sent'`, a `provider_message_id` beginning with `mock:`, and `error = 'MOCK_ONLY_NOT_DELIVERED'`.
-4. Invoke the runner again. Confirm the same reference does not create another row.
-5. Confirm customers without channel consent, with an opt-out, or without a contact address do not receive generated queue rows.
-6. Keep `MESSAGING_MODE=mock` and `TEST_MODE=true`. A `mock:` message ID means simulated only, never delivered.
+</div>
