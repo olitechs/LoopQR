@@ -12,7 +12,7 @@ type Mode = "sign-in" | "sign-up";
 
 const AUTH_REDIRECT_BASE = (
   import.meta.env.VITE_SITE_URL?.trim() || "https://loopqrs.vercel.app"
-).replace(/\\/+$/, "");
+.replace(/\/+$/, "");
 
 function friendlyAuthError(message: string): string {
   const lower = message.toLowerCase();
