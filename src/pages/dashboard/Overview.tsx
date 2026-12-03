@@ -1,210 +1,93 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Gift, MessageSquareText, QrCode as QrCodeIcon, Star, TrendingUp } from "lucide-react";
+import { Gift, Percent, QrCode, Repeat2, ScanLine, Send, Star, TrendingUp, UserPlus, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  DashboardCard,
-  EmptyState,
-  ErrorState,
-  LoadingBlock,
-  PageHeader,
-  StatusPill,
-} from "@/components/dashboard/ui";
+import { DashboardCard, EmptyState, ErrorState, LoadingBlock, PageHeader } from "@/components/dashboard/ui";
 import OverviewCharts from "@/components/dashboard/OverviewCharts";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { getOverview } from "@/lib/dashboard/api";
 import type { OverviewData, RangeKey } from "@/lib/dashboard/types";
 
 const RANGES: Array<{ value: RangeKey; label: string }> = [
-  { value: 7, label: "7 days" },
-  { value: 30, label: "30 days" },
-  { value: 90, label: "90 days" },
+  { value: 7, label: "7d" },
+  { value: 30, label: "30d" },
+  { value: 90, label: "90d" },
 ];
 
-function delta(current: number | null | undefined, previous: number | null | undefined): string | null {
-  if (current == null || previous == null) {
-    return null;
-  }
-  if (previous === 0) {
-    if (current > 0) {
-      return "+100%";
-    }
-    return "0%";
-  }
-  const change = Math.round(((current - previous) / previous) * 100);
-  const sign = change > 0 ? "+" : "";
-  if (change === 0) {
-    return "0%";
-  }
-  return `${sign}${change}%`;
+type Metric = { label: string; value: string; hint: string; icon: LucideIcon; change?: string | null };
+type Tone = "blue" | "green" | "amber" | "violet";
+
+function percentChange(current?: number | null, previous?: number | null) {
+  if (current == null || previous == null) return null;
+  if (previous === 0) return current > 0 ? "+100%" : "0%";
+  const value = Math.round(((current - previous) / previous) * 100);
+  return (value > 0 ? "+" : "") + value + "%";
 }
 
-function DeltaBadge({ value }: { value: string | null }) {
-  if (value == null) {
-    return <span className="text-xs font-medium text-stone-400">No prior data</span>;
-  }
-  if (value === "0%") {
-    return <span className="text-xs font-medium text-stone-400">No change</span>;
-  }
-  const negative = value.trim().startsWith("-");
-  const positive = value.trim().startsWith("+");
+function MetricCard({ metric, tone }: { metric: Metric; tone: Tone }) {
+  const Icon = metric.icon;
+  const positive = metric.change?.startsWith("+");
+  const negative = metric.change?.startsWith("-");
+  const iconTone: Record<Tone, string> = {
+    blue: "bg-sky-50 text-sky-700",
+    green: "bg-emerald-50 text-emerald-700",
+    amber: "bg-amber-50 text-amber-700",
+    violet: "bg-violet-50 text-violet-700",
+  };
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-        positive
-          ? "bg-success-soft text-success"
-          : negative
-            ? "bg-danger-soft text-danger"
-            : "bg-stone-100 text-stone-600"
-      }`}
-    >
-      {positive ? (
-        <TrendingUp className="h-3 w-3" aria-hidden="true" />
-      ) : (
-        <ArrowRight className="h-3 w-3 rotate-90 text-stone-400" aria-hidden="true" />
-      )}
-      {value}
-    </span>
-  );
-}
-
-function KpiCard({
-  label,
-  value,
-  hint,
-  deltaValue,
-  tone = "neutral",
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  deltaValue: string | null;
-  tone?: "neutral" | "success" | "danger";
-}) {
-  const Icon = tone === "success" ? Gift : tone === "danger" ? Star : MessageSquareText;
-
-  return (
-    <DashboardCard className="p-4">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-medium text-stone-500">{label}</p>
-        <span className="rounded-full bg-stone-100 p-1.5 text-stone-500">
-          <Icon className="h-4 w-4" aria-hidden="true" />
+    <article className="min-w-0 rounded-xl border border-stone-200 bg-white p-4 transition-colors hover:border-stone-300">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p className="text-[13px] font-medium text-stone-500">{metric.label}</p>
+        <span className={"flex h-8 w-8 shrink-0 items-center justify-center rounded-lg " + iconTone[tone]}>
+          <Icon className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
         </span>
       </div>
-      <p className="mt-2 text-2xl font-semibold tracking-tight text-stone-950">
-        {value}
-      </p>
-      <div className="mt-1.5 flex items-center justify-between gap-2">
-        <p className="text-xs text-stone-400">{hint}</p>
-        <DeltaBadge value={deltaValue} />
+      <p className="text-[27px] font-semibold leading-none tracking-tight text-stone-950 tabular-nums">{metric.value}</p>
+      <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">
+        {metric.change == null ? (
+          <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium text-stone-500">No comparison</span>
+        ) : (
+          <span className={"text-[11px] font-semibold " + (positive ? "text-emerald-700" : negative ? "text-rose-700" : "text-stone-500")}>{metric.change}</span>
+        )}
+        <span className="text-[11px] text-stone-400">{metric.hint}</span>
       </div>
-    </DashboardCard>
+    </article>
   );
 }
 
-function NeedsAttention({
-  attention,
-}: {
-  attention: OverviewData["needs_attention"];
-}) {
-  const hasItems =
-    attention.low_ratings.length > 0 ||
-    attention.expiring_rewards.length > 0 ||
-    attention.failed_messages.length > 0;
+function SectionLabel({ children }: { children: string }) {
+  return <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-400">{children}</h2>;
+}
 
-  if (!hasItems) {
-    return (
-      <DashboardCard>
-        <h2 className="text-base font-semibold tracking-tight text-stone-950">
-          Needs attention
-        </h2>
-        <p className="mt-4 text-sm text-stone-500">Nothing needs attention right now.</p>
-      </DashboardCard>
-    );
-  }
-
+function NeedsAttention({ attention }: { attention: OverviewData["needs_attention"] }) {
+  const itemsExist = attention.low_ratings.length + attention.expiring_rewards.length + attention.failed_messages.length > 0;
   return (
-    <DashboardCard>
-      <h2 className="text-base font-semibold tracking-tight text-stone-950">
-        Needs attention
-      </h2>
-      <div className="mt-4 space-y-5">
-        {attention.low_ratings.length > 0 ? (
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-400">
-              Low ratings
-            </p>
-            <ul className="mt-2 space-y-2">
-              {attention.low_ratings.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex items-start justify-between gap-3 rounded-control bg-danger-soft px-3 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-stone-900">
-                      {item.customer_first_name ?? "A customer"} rated {item.rating} of 5
-                    </p>
-                    {item.comment ? (
-                      <p className="mt-0.5 text-xs leading-5 text-stone-600">
-                        &ldquo;{item.comment}&rdquo;
-                      </p>
-                    ) : null}
-                  </div>
-                  <StatusPill tone="danger">New</StatusPill>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {attention.expiring_rewards.length > 0 ? (
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-400">
-              Rewards expiring soon
-            </p>
-            <ul className="mt-2 space-y-2">
-              {attention.expiring_rewards.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 rounded-control bg-warning-soft px-3 py-2.5"
-                >
-                  <p className="text-sm font-medium text-stone-900">
-                    {item.customer_first_name ?? "A customer"}&apos;s reward
-                    &ldquo;{item.title ?? "Reward"}&rdquo; expires in{" "}
-                    {new Date(item.expires_at).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {attention.failed_messages.length > 0 ? (
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-400">
-              Failed messages
-            </p>
-            <ul className="mt-2 space-y-2">
-              {attention.failed_messages.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex items-start justify-between gap-3 rounded-control bg-stone-50 px-3 py-2.5"
-                >
-                  <p className="text-sm font-medium text-stone-700">
-                    {item.customer_first_name ? `${item.customer_first_name} · ` : ""}
-                    {item.channel === "sms" ? "Text" : "Email"} failed to send
-                  </p>
-                  <StatusPill tone="danger">Failed</StatusPill>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+    <DashboardCard className="rounded-xl border-stone-200 p-4 shadow-none">
+      <div className="flex items-start gap-3">
+        <span className={"mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg " + (itemsExist ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700")}>
+          {itemsExist ? <TrendingUp className="h-4 w-4" /> : <span aria-hidden="true">✓</span>}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold text-stone-900">{itemsExist ? "Items to review" : "All clear"}</h3>
+          {!itemsExist ? <p className="mt-1 text-xs leading-5 text-stone-500">There are no outstanding issues for this period.</p> : (
+            <div className="mt-3 space-y-3">
+              {attention.low_ratings.length > 0 ? <div>
+                <p className="text-xs font-medium text-stone-600">Low ratings</p>
+                {attention.low_ratings.map((item) => <p key={item.id} className="mt-1 text-xs text-stone-500">{item.customer_first_name ?? "A customer"} · {item.rating}/5{item.comment ? " — " + item.comment : ""}</p>)}
+              </div> : null}
+              {attention.expiring_rewards.length > 0 ? <div>
+                <p className="text-xs font-medium text-stone-600">Rewards expiring soon</p>
+                {attention.expiring_rewards.map((item) => <p key={item.id} className="mt-1 text-xs text-stone-500">{item.customer_first_name ?? "A customer"} · {item.title ?? "Reward"} · {new Date(item.expires_at).toLocaleDateString("en", { month: "short", day: "numeric" })}</p>)}
+              </div> : null}
+              {attention.failed_messages.length > 0 ? <div>
+                <p className="text-xs font-medium text-stone-600">Failed messages</p>
+                {attention.failed_messages.map((item) => <p key={item.id} className="mt-1 text-xs text-stone-500">{item.customer_first_name ? item.customer_first_name + " · " : ""}{item.channel === "sms" ? "SMS" : "Email"} could not be sent</p>)}
+              </div> : null}
+            </div>
+          )}
+        </div>
       </div>
     </DashboardCard>
   );
@@ -214,205 +97,86 @@ export default function Overview() {
   const { activeMembership } = useAuth();
   const [range, setRange] = useState<RangeKey>(30);
   const businessId = activeMembership?.business_id;
-
   const query = useQuery<OverviewData>({
     queryKey: ["dashboard", "overview", businessId, range],
     queryFn: () => getOverview(businessId!, range),
     enabled: Boolean(businessId),
   });
 
-  if (!businessId) {
-    return (
-      <div className="rounded-card border border-stone-200 bg-white p-8 text-center shadow-card">
-        <h1 className="text-lg font-semibold tracking-tight text-stone-950">
-          No business selected
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-stone-500">
-          This account is not linked to a business yet.
-        </p>
-      </div>
-    );
-  }
-
-  const data = query.data;
-  const loading = query.isPending;
-  const error = query.isError;
-
-  const current = data?.current;
-  const previous = data?.previous;
-
-  const scanDelta = delta(current?.scans, previous?.scans);
-  const signupDelta = delta(current?.signups, previous?.signups);
-  const redemptionDelta = delta(
-    current?.rewards_redeemed,
-    previous?.rewards_redeemed,
+  if (!businessId) return (
+    <div className="rounded-xl border border-stone-200 bg-white p-8 text-center">
+      <h1 className="text-lg font-semibold text-stone-950">No business selected</h1>
+      <p className="mt-2 text-sm text-stone-500">This account is not linked to a business yet.</p>
+    </div>
   );
 
-  const scanToSignup = current?.scans
-    ? Math.round(((current.signups ?? 0) / Math.max(1, current.scans)) * 100)
-    : null;
-
-  const previousScanToSignup = previous?.scans
-    ? Math.round(((previous.signups ?? 0) / Math.max(1, previous.scans)) * 100)
-    : null;
-
-  const scanSignupDelta = delta(scanToSignup, previousScanToSignup);
+  const data = query.data;
+  const current = data?.current;
+  const previous = data?.previous;
+  const acquisition: Metric[] = [
+    { label: "Scans", value: String(current?.scans ?? 0), hint: "QR scans in range", icon: ScanLine, change: percentChange(current?.scans, previous?.scans) },
+    { label: "Sign-ups", value: String(current?.signups ?? 0), hint: "New customers", icon: UserPlus, change: percentChange(current?.signups, previous?.signups) },
+    { label: "Scan-to-sign-up", value: current?.scan_to_signup_rate == null ? "—" : current.scan_to_signup_rate.toFixed(1) + "%", hint: "Scan conversion", icon: TrendingUp, change: percentChange(current?.scan_to_signup_rate, previous?.scan_to_signup_rate) },
+    { label: "Messages sent", value: String(current?.messages_sent ?? 0), hint: current?.messages_failed ? current.messages_failed + " failed" : "Successfully sent", icon: Send, change: percentChange(current?.messages_sent, previous?.messages_sent) },
+  ];
+  const loyalty: Metric[] = [
+    { label: "Rewards redeemed", value: String(current?.rewards_redeemed ?? 0), hint: (current?.rewards_issued ?? 0) + " issued", icon: Gift, change: percentChange(current?.rewards_redeemed, previous?.rewards_redeemed) },
+    { label: "Redemption rate", value: current?.redemption_rate == null ? "—" : current.redemption_rate.toFixed(1) + "%", hint: "Redeemed out of issued", icon: Percent, change: percentChange(current?.redemption_rate, previous?.redemption_rate) },
+    { label: "Repeat visits", value: current?.repeat_customers == null ? "—" : String(current.repeat_customers), hint: current?.repeat_visit_rate == null ? "Returning customers" : current.repeat_visit_rate.toFixed(1) + "% of customers", icon: Repeat2, change: percentChange(current?.repeat_customers, previous?.repeat_customers) },
+    { label: "Average rating", value: current?.average_rating == null ? "—" : current.average_rating.toFixed(1) + " / 5", hint: (current?.feedback_count ?? 0) + " reviews in range", icon: Star, change: percentChange(current?.average_rating, previous?.average_rating) },
+  ];
+  const tones: Tone[] = ["blue", "green", "amber", "violet"];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="Overview"
-        description={`Here&apos;s what&apos;s happening at ${
-          activeMembership?.business?.name ?? "your business"
-        } in the last ${range} days.`}
-        actions={
-          <div
-            className="inline-flex rounded-control border border-stone-200 bg-white p-1"
-            role="group"
-            aria-label="Date range"
-          >
-            {RANGES.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => setRange(option.value)}
-                aria-pressed={range === option.value}
-                className={`h-9 rounded-control px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 ${
-                  range === option.value
-                    ? "bg-stone-900 text-white"
-                    : "text-stone-600 hover:bg-stone-100"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        }
+        description={"Activity at " + (activeMembership?.business?.name ?? "your business") + "."}
+        actions={<div className="inline-flex items-center rounded-lg border border-stone-200 bg-white p-1" role="group" aria-label="Date range">
+          {RANGES.map((option) => <button key={option.value} type="button" onClick={() => setRange(option.value)} aria-pressed={range === option.value} className={"min-w-10 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 " + (range === option.value ? "bg-stone-900 text-white" : "text-stone-500 hover:bg-stone-100 hover:text-stone-900")}>{option.label}</button>)}
+        </div>}
       />
 
-      {loading ? <LoadingBlock rows={6} /> : null}
+      {query.isPending ? <LoadingBlock rows={5} /> : null}
+      {query.isError ? <ErrorState title="Could not load the overview" description="Check your connection and try again." onRetry={() => void query.refetch()} /> : null}
 
-      {error ? (
-        <ErrorState
-          title="Couldn&apos;t load your overview"
-          description="Check the connection and try again."
-          onRetry={() => void query.refetch()}
-        />
-      ) : null}
-
-      {!loading && !error && data ? (
-        <>
+      {!query.isPending && !query.isError && data ? <>
+        <section>
+          <SectionLabel>Acquisition</SectionLabel>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard
-              label="Scans"
-              value={String(current?.scans ?? 0)}
-              hint="People who scanned a QR code"
-              deltaValue={scanDelta}
-            />
-            <KpiCard
-              label="Sign-ups"
-              value={String(current?.signups ?? 0)}
-              hint="New customers joined"
-              deltaValue={signupDelta}
-            />
-            <KpiCard
-              label="Scan-to-signup rate"
-              value={scanToSignup == null ? "—" : `${scanToSignup.toFixed(1)}% of scans`}
-              hint="Scans that turned into sign-ups"
-              deltaValue={scanSignupDelta}
-            />
-            <KpiCard
-              label="Rewards redeemed"
-              value={String(current?.rewards_redeemed ?? 0)}
-              hint={`${current?.rewards_issued ?? 0} rewards issued`}
-              deltaValue={redemptionDelta}
-            />
+            {acquisition.map((metric, index) => <MetricCard key={metric.label} metric={metric} tone={tones[index]} />)}
           </div>
-
+        </section>
+        <section>
+          <SectionLabel>Loyalty</SectionLabel>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard
-              label="Redemption rate"
-              value={
-                current?.redemption_rate == null
-                  ? "—"
-                  : `${current.redemption_rate.toFixed(1)}%`
-              }
-              hint="Redeemed out of all issued"
-              deltaValue={null}
-              tone={
-                current?.redemption_rate != null && current.redemption_rate < 40
-                  ? "danger"
-                  : "success"
-              }
-            />
-            <KpiCard
-              label="Repeat-visit rate"
-              value={
-                current?.repeat_visit_rate == null
-                  ? "—"
-                  : `${current.repeat_visit_rate.toFixed(1)}%`
-              }
-              hint={`${current?.repeat_customers ?? 0} repeat customers`}
-              tone="neutral"
-              deltaValue={null}
-            />
-            <KpiCard
-              label="Average rating"
-              value={
-                current?.average_rating == null
-                  ? "—"
-                  : `${current.average_rating.toFixed(1)} / 5`
-              }
-              hint={`${current?.feedback_count ?? 0} reviews in range`}
-              tone={
-                current && (current.average_rating ?? 5) <= 3 ? "danger" : "success"
-              }
-              deltaValue={null}
-            />
-            <KpiCard
-              label="Messages sent"
-              value={String(current?.messages_sent ?? 0)}
-              hint={
-                current && current.messages_failed > 0
-                  ? `${current.messages_failed} failed`
-                  : "Nothing stuck in the queue"
-              }
-              tone={current && current.messages_failed > 0 ? "danger" : "success"}
-              deltaValue={null}
-            />
+            {loyalty.map((metric, index) => <MetricCard key={metric.label} metric={metric} tone={index === 0 ? "green" : tones[index]} />)}
           </div>
-
-          <DashboardCard>
-            <h2 className="text-base font-semibold tracking-tight text-stone-950">
-              Trends
-            </h2>
-            <p className="mt-1 text-xs text-stone-500">
-              Daily scans against new sign-ups.
-            </p>
-            {data.series.length === 0 ? (
-              <EmptyState
-                icon={QrCodeIcon}
-                title="No scans yet"
-                description="Print your QR code and place it where customers can see it."
-                action={
-                  <Button asChild variant="outline" className="h-11 bg-white">
-                    <Link to="/dashboard/qr-codes">Create a QR code</Link>
-                  </Button>
-                }
-              />
-            ) : (
-              <OverviewCharts
-                series={data.series}
-                rewardsSeries={data.rewards_series}
-                qrScans={data.qr_scans}
-                accent={activeMembership?.business?.brand_color ?? "#1C1917"}
-              />
-            )}
+        </section>
+        <section>
+          <SectionLabel>Trends</SectionLabel>
+          <OverviewCharts series={data.series} rewardsSeries={data.rewards_series} accent={activeMembership?.business?.brand_color ?? "#1C1917"} />
+        </section>
+        <section>
+          <SectionLabel>Scans by QR code</SectionLabel>
+          <DashboardCard className="rounded-xl border-stone-200 p-0 shadow-none">
+            {data.qr_scans.length > 0 ? <div className="overflow-x-auto">
+              <table className="w-full min-w-[360px] text-left text-xs">
+                <thead className="border-b border-stone-200 text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                  <tr><th className="px-4 py-3">QR label</th><th className="px-4 py-3 text-right">Scans</th></tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {data.qr_scans.map((row) => <tr key={row.label} className="text-stone-700"><td className="px-4 py-3 font-medium">{row.label}</td><td className="px-4 py-3 text-right tabular-nums">{row.scans.toLocaleString()}</td></tr>)}
+                </tbody>
+              </table>
+            </div> : <EmptyState icon={QrCode} title="No QR scans yet" description="Create a QR code and place it on tables, receipts or signage to start collecting scan data." action={<Button asChild variant="outline" className="h-10 bg-white"><Link to="/dashboard/qr-codes">Manage QR codes</Link></Button>} compact />}
           </DashboardCard>
-
+        </section>
+        <section>
+          <SectionLabel>Needs attention</SectionLabel>
           <NeedsAttention attention={data.needs_attention} />
-        </>
-      ) : null}
+        </section>
+      </> : null}
     </div>
   );
 }
