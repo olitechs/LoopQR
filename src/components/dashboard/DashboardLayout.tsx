@@ -58,8 +58,9 @@ export function DashboardLayout() {
     );
   }
 
-  const business = activeMembership.business;
-  const roleLabel = isPlatformAdmin ? "Platform admin" : activeMembership.role === "owner" ? "Owner" : "Manager";
+  const membership = activeMembership;
+  const business = membership.business;
+  const roleLabel = isPlatformAdmin ? "Platform admin" : membership.role === "owner" ? "Owner" : "Manager";
 
   async function handleSignOut() {
     await signOut();
@@ -77,7 +78,7 @@ export function DashboardLayout() {
               <label htmlFor={compact ? "mobile-business-switcher" : "sidebar-business-switcher"} className="sr-only">Choose business</label>
               <select
                 id={compact ? "mobile-business-switcher" : "sidebar-business-switcher"}
-                value={activeMembership.business_id}
+                value={membership.business_id}
                 onChange={(event) => setActiveBusiness(event.target.value)}
                 className="h-8 w-full min-w-0 truncate border-0 bg-transparent p-0 text-sm font-semibold text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
               >
