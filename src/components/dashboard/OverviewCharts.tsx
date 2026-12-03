@@ -1,5 +1,6 @@
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Gift, QrCode } from "lucide-react";
+import type { ReactNode } from "react";
 
 interface SeriesRow { date: string; scans: number; signups: number }
 interface RewardSeriesRow { date: string; issued: number; redeemed: number }
@@ -16,7 +17,7 @@ const tooltipStyle = {
   color: "#1C1917",
 } as const;
 
-function ChartPanel({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+function ChartPanel({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return <section className="rounded-xl border border-stone-200 bg-white p-4">
     <h3 className="text-sm font-semibold text-stone-900">{title}</h3>
     <p className="mt-1 text-xs text-stone-500">{description}</p>
