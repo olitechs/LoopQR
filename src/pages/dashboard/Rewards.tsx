@@ -16,6 +16,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { listIssuedRewards, listRewardTemplates, updateRewardTemplate } from "@/lib/dashboard/api";
 import type { IssuedRewardRow, RewardTemplateRow } from "@/lib/dashboard/types";
 import type { RewardStatus } from "@/lib/rewards";
+import { supabase } from "@/lib/supabase";
 
 const REWARD_TYPES = [
   { value: "free_item", label: "Free item" },
@@ -149,7 +150,7 @@ export default function Rewards() {
                           {REWARD_TYPES.find((option) => option.value === template.type)?.label ??
                             template.type}
                           {template.value != null ? ` · ${template.value}` : ""}{" "}
-                          · Valid 14 days
+                          · Valid {template.valid_days} days
                         </p>
                       </div>
                       <Button
@@ -172,6 +173,7 @@ export default function Rewards() {
             business={previewBusiness}
             onChange={setPreview}
             onClose={() => setPreview(null)}
+            onSaved={() => templatesQuery.refetch()}
           />
         </div>
       ) : null}
@@ -258,13 +260,16 @@ function TemplateEditor({
   business,
   onChange,
   onClose,
+  onSaved,
 }: {
   template: RewardTemplateRow | null;
   business: { name: string; logo_url: string | null; brand_color: string } | null;
   onChange: (template: RewardTemplateRow) => void;
   onClose: () => void;
+  onSaved: () => Promise<unknown>;
 }) {
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   if (!template) {
     return (
@@ -289,18 +294,56 @@ function TemplateEditor({
 
   async function handleSave() {
     if (saving) return;
+    setSaveError(null);
+    const title = current.title.trim();
+    if (!current.business_id) {
+      setSaveError("Your business account is not ready. Refresh and try again.");
+      return;
+    }
+    if (!title) {
+      setSaveError("Enter a reward title.");
+      return;
+    }
+    if (!Number.isInteger(current.valid_days) || current.valid_days < 1 || current.valid_days > 365) {
+      setSaveError("Validity must be between 1 and 365 days.");
+      return;
+    }
+    if ((current.type === "percent" || current.type === "amount") &&
+        (current.value == null || !Number.isFinite(current.value) || current.value <= 0)) {
+      setSaveError("Enter a value greater than zero for this reward type.");
+      return;
+    }
+    if (current.type === "percent" && current.value != null && current.value > 100) {
+      setSaveError("Percentage discounts cannot exceed 100.");
+      return;
+    }
+
     setSaving(true);
     try {
-      await updateRewardTemplate(current.id, {
-        title: current.title,
-        description: current.description,
+      const payload = {
+        title,
+        description: current.description?.trim() || null,
         type: current.type,
         value: current.value,
         valid_days: current.valid_days,
-        terms: current.terms,
+        terms: current.terms?.trim() || null,
         active: current.active,
-      });
+      };
+
+      if (current.id === "new") {
+        if (!supabase) throw new Error("Supabase is not configured. Please refresh and try again.");
+        const { error } = await supabase
+          .from("reward_templates")
+          .insert({ ...payload, business_id: current.business_id });
+        if (error) throw new Error(error.message);
+      } else {
+        await updateRewardTemplate(current.id, payload);
+      }
+
+      await onSaved();
       onClose();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not save this reward. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -310,7 +353,7 @@ function TemplateEditor({
     <DashboardCard>
       <h2 className="text-base font-semibold tracking-tight text-stone-950">Edit template</h2>
       <div className="mt-4 space-y-3">
-        <Input value={current.title} onChange={(e) => update({ title: e.target.value })} placeholder="Reward title" aria-label="Reward title" className="h-11" />
+        <Input value={current.title} onChange={(e) => update({ title: e.target.value })} placeholder="Reward title" aria-label="Reward title" required maxLength={100} className="h-11" />
         <Input value={current.description ?? ""} onChange={(e) => update({ description: e.target.value || null })} placeholder="Description" aria-label="Description" className="h-11" />
         <div className="grid grid-cols-2 gap-2">
           <select value={current.type} onChange={(e) => update({ type: e.target.value as RewardTemplateRow["type"] })} aria-label="Reward type" className="h-11 rounded-xl border border-stone-200 bg-white px-3 text-sm">
@@ -318,15 +361,16 @@ function TemplateEditor({
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
-          <Input type="number" value={current.value ?? ""} onChange={(e) => update({ value: e.target.value === "" ? null : Number(e.target.value) })} placeholder="Value" aria-label="Value" className="h-11" />
+          <Input type="number" min="0" step="0.01" value={current.value ?? ""} onChange={(e) => update({ value: e.target.value === "" ? null : Number(e.target.value) })} placeholder={current.type === "free_item" || current.type === "custom" ? "Optional value" : "Required value"} aria-label="Value" className="h-11" />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <Input type="number" min={1} value={current.valid_days} onChange={(e) => update({ valid_days: Math.max(1, Number(e.target.value) || 1) })} placeholder="Valid days" aria-label="Valid days" className="h-11" />
+          <Input type="number" min={1} max={365} value={current.valid_days} onChange={(e) => update({ valid_days: Number(e.target.value) })} placeholder="Valid days" aria-label="Valid days" className="h-11" />
           <label className="inline-flex items-center gap-2 text-sm text-stone-700">
             <input type="checkbox" checked={current.active} onChange={(e) => update({ active: e.target.checked })} /> Active
           </label>
         </div>
         <Input value={current.terms ?? ""} onChange={(e) => update({ terms: e.target.value || null })} placeholder="Terms" aria-label="Terms" className="h-11" />
+        {saveError ? <p role="alert" className="text-sm text-red-600">{saveError}</p> : null}
         <div className="flex gap-2">
           <Button type="button" className="h-11 bg-stone-900 text-white hover:bg-stone-800" disabled={saving} onClick={() => void handleSave()}>{saving ? "Saving…" : "Save template"}</Button>
           <Button type="button" variant="outline" className="h-11 bg-white" onClick={onClose}>Cancel</Button>
