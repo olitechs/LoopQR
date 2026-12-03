@@ -362,6 +362,7 @@ Deno.serve(async (req) => {
       .update({
         visit_count: (customerRow.visit_count ?? 1) + 1,
         last_seen_at: now,
+        last_visit_at: now,
       })
       .eq("id", reward.customer_id);
 
