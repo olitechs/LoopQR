@@ -43,7 +43,8 @@ Deno.serve(async (req) => {
   const now = new Date().toISOString();
   const { data: batch, error } = await admin.from("message_log")
     .select("id")
-    .eq("status", "queued")
+    .in("status", ["queued", "failed"])
+    .lt("attempts", 3)
     .or("next_attempt_at.is.null,next_attempt_at.lte." + now)
     .order("created_at", { ascending: true })
     .limit(100);
