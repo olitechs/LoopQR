@@ -2,7 +2,6 @@ import { createClient } from "npm:@supabase/supabase-js@2.47.10";
 import { parsePhoneNumberFromString } from "npm:libphonenumber-js@1.11.17";
 import { z } from "npm:zod@3.24.1";
 
-import { messagingProvider } from "../_shared/messaging.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -386,16 +385,6 @@ Deno.serve(async (req) => {
         .maybeSingle<{ code: string }>();
 
       if (!error && data) {
-        const rewardUrl = `${siteBaseUrl}/r/${data.code}`;
-        try {
-          await messagingProvider.sendSMS(
-            phoneNumber,
-            `Hi ${firstName}! Your ${activeTemplate.title} at ${business.name} is ready: ${rewardUrl}`,
-          );
-        } catch (messageError) {
-          console.error("Reward message failed:", messageError);
-        }
-
         return data.code;
       }
 
@@ -529,6 +518,54 @@ Deno.serve(async (req) => {
       console.error("No active reward template for business", business.slug);
     }
 
+    // Queue welcome messages for the internal test-mode sender. No provider
+    // call is made during registration, and duplicate queue inserts are safe.
+    if (rewardCode) {
+      const { data: rewardRow, error: rewardReadError } = await admin
+        .from("rewards")
+        .select("id")
+        .eq("code", rewardCode)
+        .eq("customer_id", insertedCustomer.id)
+        .maybeSingle<{ id: string }>();
+
+      const { data: welcomeTemplates, error: welcomeTemplateError } = await admin
+        .from("message_templates")
+        .select("channel, body")
+        .eq("business_id", business.id)
+        .eq("key", "welcome")
+        .eq("active", true);
+
+      if (rewardReadError || welcomeTemplateError) {
+        console.error("Welcome message queue lookup failed.");
+      } else if (rewardRow && welcomeTemplates?.length) {
+        const queueRows = welcomeTemplates
+          .filter((item: { channel: string; body: string }) =>
+            item.channel === "sms" || (item.channel === "email" && email),
+          )
+          .map((item: { channel: string; body: string }) => ({
+            business_id: business.id,
+            customer_id: insertedCustomer.id,
+            automation_key: "welcome",
+            channel: item.channel,
+            to_address: item.channel === "sms" ? phone.number : email!,
+            body: item.body,
+            status: "queued",
+            reference_id: rewardCode!,
+          }));
+
+        if (queueRows.length) {
+          const { error: queueError } = await admin
+            .from("message_log")
+            .upsert(queueRows, {
+              onConflict: "customer_id,automation_key,channel,reference_id",
+              ignoreDuplicates: true,
+            });
+          if (queueError) {
+            console.error("Welcome message queue insert failed:", queueError.message);
+          }
+        }
+      }
+    }
     return json({ status: "new", reward_code: rewardCode });
   }
 
