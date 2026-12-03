@@ -9,10 +9,33 @@ const DEFAULT_QR_OPTIONS = {
   },
 };
 
+const CANONICAL_SITE_URL = "https://loopqrs.vercel.app";
+
 export function getSiteBaseUrl(): string {
   const configured = import.meta.env.VITE_SITE_URL?.trim();
-  const base = configured || window.location.origin;
-  return base.replace(/\/+$/, "");
+
+  // QR codes are customer-facing assets. Never encode localhost or a LAN
+  // address just because the dashboard was opened in a local environment.
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      const hostname = parsed.hostname.toLowerCase();
+      const isLocalHost =
+        hostname === "localhost" ||
+        hostname === "127.0.0.1" ||
+        hostname === "::1" ||
+        hostname.endsWith(".localhost") ||
+        hostname.endsWith(".local");
+
+      if (parsed.protocol === "https:" && !isLocalHost) {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall back to the canonical public site below.
+    }
+  }
+
+  return CANONICAL_SITE_URL;
 }
 
 export function buildLandingUrl(slug: string, code: string): string {
