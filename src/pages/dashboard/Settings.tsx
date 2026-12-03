@@ -1,0 +1,553 @@
+import { useRef, useState, type ChangeEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Loader2, Plus, Trash2, Upload } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  DashboardCard,
+  EmptyState,
+  ErrorState,
+  Field,
+  LoadingBlock,
+  Toggle,
+} from "@/components/dashboard/ui";
+import { useAuth } from "@/lib/auth/AuthProvider";
+import { useSound } from "@/lib/sound";import {
+  inviteManager,
+  listTeam,
+  removeTeamMember,
+  updateStaffPin,
+  updateBusinessSettings,
+  uploadBusinessLogo,
+} from "@/lib/dashboard/api";
+import { normalizeHexColor, whiteTextContrast } from "@/lib/color";
+import { toast } from "sonner";
+import type { TeamMember } from "@/lib/dashboard/types";
+
+const TIMEZONES = [
+  "UTC",
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "Europe/London",
+  "Europe/Berlin",
+  "Australia/Sydney",
+];
+
+function TeamSection() {
+  const { activeMembership } = useAuth();
+  const businessId = activeMembership?.business_id;
+
+  const teamQuery = useQuery<TeamMember[]>({
+    queryKey: ["dashboard", "team", businessId],
+    queryFn: () => listTeam(businessId!),
+    enabled: Boolean(businessId),
+  });
+
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"manager" | "owner">("manager");
+  const [inviting, setInviting] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+
+  const members = teamQuery.data ?? [];
+  const busy = teamQuery.isPending;
+  const error = teamQuery.isError;
+
+  async function handleInvite() {
+    if (!businessId || !email.trim() || inviting) {
+      return;
+    }
+    setInviting(true);
+    try {
+      await inviteManager(businessId, email.trim(), role);
+      toast.success("Invitation sent");
+      setEmail("");
+    } catch (caught) {
+      toast.error(
+        caught instanceof Error ? caught.message : "Could not send the invite.",
+      );
+    } finally {
+      setInviting(false);
+    }
+  }
+
+  async function handleRemove(member: TeamMember) {
+    if (!businessId) {
+      return;
+    }
+    setRemovingId(member.id);
+    try {
+      await removeTeamMember(businessId, member.id);
+      toast.success("Member removed");
+    } catch (caught) {
+      toast.error(
+        caught instanceof Error ? caught.message : "Could not remove the member.",
+      );
+    } finally {
+      setRemovingId(null);
+    }
+  }
+
+  return (
+    <DashboardCard>
+      <h2 className="text-base font-semibold tracking-tight text-stone-950">
+        Team
+      </h2>
+      <p className="mt-1 text-xs text-stone-500">
+        Owners can invite managers; managers can redeem rewards and view
+        analytics.
+      </p>
+
+      {busy ? (
+        <div className="mt-4">
+          <LoadingBlock rows={2} />
+        </div>
+      ) : null}
+      {error ? (
+        <ErrorState
+          title="Couldn't load the team"
+          onRetry={() => void teamQuery.refetch()}
+        />
+      ) : null}
+
+      {!busy && !error ? (
+        <>
+          {members.length === 0 ? (
+            <EmptyState
+              icon={Plus}
+              title="No team members yet"
+              description="Invite your first manager."
+            />
+          ) : (
+            <ul className="mt-4 space-y-2">
+              {members.map((member) => (
+                <li
+                  key={member.id}
+                  className="flex items-center justify-between gap-3 rounded-control border border-stone-100 bg-stone-50 px-3 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-stone-900">
+                      {member.display_name ?? member.email ?? "Member"}
+                    </p>
+                    <p className="text-xs text-stone-500">{member.email}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold capitalize text-stone-600">
+                      {member.role}
+                    </span>
+                    {member.role !== "owner" ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="h-10 w-10 text-stone-500 hover:bg-stone-100"
+                        disabled={removingId === member.id}
+                        onClick={() => void handleRemove(member)}
+                        aria-label={`Remove ${member.display_name ?? member.email ?? "member"}`}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="mt-4 flex flex-col gap-2 border-t border-stone-100 pt-4 sm:flex-row">
+            <Input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="manager@business.com"
+              aria-label="Manager email"
+              className="h-11"
+            />
+            <select
+              value={role}
+              onChange={(event) => setRole(event.target.value as "manager" | "owner")}
+              aria-label="Manager role"
+              className="h-11 rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+            >
+              <option value="manager">Manager</option>
+              <option value="owner">Owner</option>
+            </select>
+            <Button
+              type="button"
+              className="h-11 gap-2 bg-stone-900 text-white hover:bg-stone-800"
+              disabled={inviting || !email.trim()}
+              onClick={() => void handleInvite()}
+            >
+              {inviting ? (
+                <Loader2 className="h-4 w-4 " aria-hidden="true" />
+              ) : (
+                <Plus className="h-4 w-4" aria-hidden="true" />
+              )}
+              Invite
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </DashboardCard>
+  );
+}
+
+function StaffPinSection() {
+  const { activeMembership } = useAuth();
+  const businessId = activeMembership?.business_id;
+
+  const [pin, setPin] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [lastChanged, setLastChanged] = useState<string | null>(null);
+
+  async function handleChange() {
+    if (!businessId || pin.length < 4 || saving) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const changedAt = await updateStaffPin(businessId, pin);
+      setLastChanged(changedAt);
+      toast.success("Staff PIN updated");
+    } catch (caught) {
+      toast.error(
+        caught instanceof Error ? caught.message : "Could not update the PIN.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <DashboardCard>
+      <h2 className="text-base font-semibold tracking-tight text-stone-950">
+        Staff PIN
+      </h2>
+      <p className="mt-1 text-xs text-stone-500">
+        Used on the staff reward scanner. The new PIN is hashed before it is
+        stored.
+      </p>
+      <div className="mt-4 max-w-xs">
+        <Field label="New PIN" htmlFor="staff-pin">
+          <Input
+            id="staff-pin"
+            value={pin}
+            onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 8))}
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="4 to 8 digits"
+            className="h-12"
+          />
+        </Field>
+      </div>
+      <Button
+        type="button"
+        className="mt-4 h-11 bg-stone-900 text-white hover:bg-stone-800"
+        disabled={saving || pin.length < 4}
+        onClick={() => void handleChange()}
+      >
+        {saving ? <Loader2 className="h-4 w-4 " aria-hidden="true" /> : null}
+        Change PIN
+      </Button>
+      {lastChanged ? (
+        <p className="mt-2 text-xs text-stone-500">
+          Last changed {new Date(lastChanged).toLocaleString()}
+        </p>
+      ) : null}
+    </DashboardCard>
+  );
+}
+
+function IntegrationsCard() {
+  const integrations = [
+    {
+      name: "POS system",
+      description: "Send redemptions straight into the point-of-sale.",
+      badge: "Coming soon",
+    },
+    {
+      name: "Wallet",
+      description: "Add rewards to Apple Wallet or Google Wallet.",
+      badge: "Coming soon",
+    },
+    {
+      name: "AI menu assistant",
+      description: "Suggest rewards from the menu.",
+      badge: "Coming soon",
+    },
+  ];
+
+  return (
+    <DashboardCard>
+      <h2 className="text-base font-semibold tracking-tight text-stone-950">
+        Integrations
+      </h2>
+      <p className="mt-1 text-xs text-stone-500">
+        Read-only connections. More partners arrive over time.
+      </p>
+      <ul className="mt-4 space-y-3">
+        {integrations.map((item) => (
+          <li
+            key={item.name}
+            className="rounded-card border border-stone-200 bg-white p-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-stone-900">{item.name}</p>
+                <p className="mt-0.5 text-xs leading-5 text-stone-500">
+                  {item.description}
+                </p>
+              </div>
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-600">
+                {item.badge}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </DashboardCard>
+  );
+}
+
+export default function DashboardSettings() {
+  const { activeMembership, session } = useAuth();
+  const { play, muted, toggleMuted } = useSound();
+  const businessId = activeMembership?.business_id;
+
+  const [name, setName] = useState(activeMembership?.business?.name ?? "");
+  const [brandColor, setBrandColor] = useState(
+    activeMembership?.business?.brand_color ?? "#1C1917",
+  );
+  const [timezone, setTimezone] = useState(
+    activeMembership?.business?.timezone ?? "America/New_York",
+  );
+  const [smsEnabled, setSmsEnabled] = useState(
+    activeMembership?.business?.sms_enabled ?? true,
+  );
+  const [emailEnabled, setEmailEnabled] = useState(
+    activeMembership?.business?.email_enabled ?? true,
+  );
+  const [quietStart, setQuietStart] = useState(
+    activeMembership?.business?.quiet_start ?? "21:00",
+  );
+  const [quietEnd, setQuietEnd] = useState(
+    activeMembership?.business?.quiet_end ?? "09:00",
+  );
+  const [saving, setSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const color = normalizeHexColor(brandColor);
+  const contrast = whiteTextContrast(color);
+
+  async function handleSave() {
+    if (!businessId) {
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateBusinessSettings(businessId, {
+        name: name.trim(),
+        brand_color: color,
+        timezone,
+        sms_enabled: smsEnabled,
+        email_enabled: emailEnabled,
+        quiet_start: quietStart,
+        quiet_end: quietEnd,
+      });
+      play("success");
+      toast.success("Settings saved");
+    } catch (caught) {
+      toast.error(
+        caught instanceof Error ? caught.message : "Could not save settings.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleLogoChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!businessId || !file) {
+      return;
+    }
+    try {
+      const logoUrl = await uploadBusinessLogo(businessId, file);
+      toast.success("Logo updated");
+      void logoUrl;
+    } catch (caught) {
+      toast.error(
+        caught instanceof Error ? caught.message : "Could not upload the logo.",
+      );
+    } finally {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  }
+
+  if (!businessId) {
+    return (
+      <div className="rounded-card border border-stone-200 bg-white p-8 text-center shadow-card">
+        <h1 className="text-lg font-semibold tracking-tight text-stone-950">
+          No business selected
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-stone-500">
+          This account is not linked to a business yet.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-stone-950 sm:text-3xl">
+          Settings
+        </h1>
+        <p className="mt-1.5 text-sm leading-6 text-stone-500">
+          Business details, team, and integrations.
+        </p>
+      </div>
+
+      <DashboardCard>
+        <h2 className="text-base font-semibold tracking-tight text-stone-950">
+          Business profile
+        </h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Field label="Business name" htmlFor="business-name">
+            <Input
+              id="business-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className="h-12"
+            />
+          </Field>
+          <Field label="Brand color" htmlFor="brand-color">
+            <div className="flex items-center gap-2">
+              <Input
+                id="brand-color"
+                type="color"
+                value={color}
+                onChange={(event) => setBrandColor(event.target.value)}
+                className="h-12 w-14 cursor-pointer border border-stone-200 bg-white p-1"
+              />
+              <Input
+                value={brandColor}
+                onChange={(event) => setBrandColor(event.target.value)}
+                placeholder="#1C1917"
+                className="h-12 font-mono text-sm"
+              />
+            </div>
+          </Field>
+        </div>
+        {contrast && !contrast.passesAA ? (
+          <p
+            role="alert"
+            className="mt-3 rounded-control bg-warning-soft px-3 py-2.5 text-xs leading-5 text-warning"
+          >
+            This color doesn&apos;t pass WCAG AA for white text. Pick a darker
+            shade or adjust the text.
+          </p>
+        ) : null}
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Button
+            type="button"
+            className="h-11 bg-stone-900 text-white hover:bg-stone-800"
+            disabled={saving}
+            onClick={() => void handleSave()}
+          >
+            {saving ? <Loader2 className="h-4 w-4 " aria-hidden="true" /> : null}
+            Save changes
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            aria-label="Business logo"
+            onChange={(event) => void handleLogoChange(event)}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 bg-white"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            Upload logo
+          </Button>
+        </div>
+      </DashboardCard>
+
+      <DashboardCard>
+        <h2 className="text-base font-semibold tracking-tight text-stone-950">
+          Notifications and hours
+        </h2>
+        <div className="mt-4 space-y-5">
+          <Toggle
+            checked={smsEnabled}
+            onChange={setSmsEnabled}
+            label="Send SMS rewards and updates"
+            description="Turn off to pause text messages for this business."
+          />
+          <Toggle
+            checked={emailEnabled}
+            onChange={setEmailEnabled}
+            label="Send email rewards and updates"
+            description="Turn off to pause email messages for this business."
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Timezone" htmlFor="timezone">
+              <select
+                id="timezone"
+                value={timezone}
+                onChange={(event) => setTimezone(event.target.value)}
+                className="h-12 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+              >
+                {TIMEZONES.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Quiet hours start" htmlFor="quiet-start">
+              <Input
+                id="quiet-start"
+                type="time"
+                value={quietStart}
+                onChange={(event) => setQuietStart(event.target.value)}
+                className="h-12"
+              />
+            </Field>
+            <Field label="Quiet hours end" htmlFor="quiet-end">
+              <Input
+                id="quiet-end"
+                type="time"
+                value={quietEnd}
+                onChange={(event) => setQuietEnd(event.target.value)}
+                className="h-12"
+              />
+            </Field>
+          </div>
+          <Toggle
+            checked={muted}
+            onChange={toggleMuted}
+            label="Sound effects"
+            description="Turn off to silence reward sounds and confirmations."
+          />
+        </div>
+      </DashboardCard>
+
+      <StaffPinSection />
+      <TeamSection />
+      <IntegrationsCard />
+
+      <p className="text-xs text-stone-400">
+        Signed in as {session?.user?.email ?? "your account"} · Member access is
+        limited to this business.
+      </p>
+    </div>
+  );
+}

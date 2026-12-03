@@ -51,3 +51,31 @@ export async function downloadQrPng({
   link.click();
   link.remove();
 }
+
+export async function createQrSvg(value: string, size = 512): Promise<string> {
+  return QRCode.toString(value, {
+    ...DEFAULT_QR_OPTIONS,
+    width: size,
+  });
+}
+
+export async function downloadQrSvg({
+  slug,
+  label,
+  code,
+}: {
+  slug: string;
+  label: string;
+  code: string;
+}): Promise<void> {
+  const svg = await createQrSvg(buildLandingUrl(slug, code), 1024);
+  const blob = new Blob([svg], { type: "image/svg+xml" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `loopqr-${fileSafe(slug)}-${fileSafe(label)}.svg`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

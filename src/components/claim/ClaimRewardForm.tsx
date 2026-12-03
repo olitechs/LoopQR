@@ -28,6 +28,7 @@ import {
   type RewardDetails,
 } from "@/lib/rewards";
 import { normalizeHexColor, withAlpha } from "@/lib/color";
+import { useSound } from "@/lib/sound";
 import {
   COUNTRY_OPTIONS,
   DEFAULT_COUNTRY,
@@ -177,6 +178,8 @@ export function ClaimRewardForm({
   const birthdayMonth = useWatch({ control, name: "birthdayMonth" });
   const monthNumber = birthdayMonth ? Number(birthdayMonth) : null;
   const availableDays = monthNumber ? daysInMonth(monthNumber) : 31;
+  const { play } = useSound();
+
   const values = watch();
 
   const showError = (
@@ -221,6 +224,7 @@ export function ClaimRewardForm({
         honeypot: formValues.website ?? "",
       });
       setResult(registration);
+      play("success");
     } catch (error) {
       if (error instanceof RegisterCustomerError) {
         if (error.code === "rate_limited") {
@@ -631,7 +635,7 @@ export function ClaimRewardForm({
         >
           {isSubmitting ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <Loader2 className="h-4 w-4 " aria-hidden="true" />
               Getting your reward
             </>
           ) : (
@@ -658,6 +662,7 @@ function SuccessState({
   headingRef: RefObject<HTMLHeadingElement>;
   onClose: () => void;
 }) {
+  const { play } = useSound();
   const [reward, setReward] = useState<RewardDetails | null>(null);
   const [rewardFailed, setRewardFailed] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -694,6 +699,7 @@ function SuccessState({
 
     try {
       await copyRewardLink(`${window.location.origin}/r/${rewardCode}`);
+      play("copy");
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -780,7 +786,7 @@ function SuccessState({
           ) : (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <Loader2
-                className="h-5 w-5 animate-spin text-stone-400"
+                className="h-5 w-5 text-stone-400"
                 aria-hidden="true"
               />
               <p className="mt-3 text-xs text-stone-500">

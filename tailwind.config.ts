@@ -36,11 +36,34 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        surface: {
+          DEFAULT: "hsl(var(--surface))",
+          muted: "hsl(var(--surface-muted))",
+        },
+        success: {
+          DEFAULT: "hsl(var(--success))",
+          soft: "hsl(var(--success-soft))",
+        },
+        warning: {
+          DEFAULT: "hsl(var(--warning))",
+          soft: "hsl(var(--warning-soft))",
+        },
+        danger: {
+          DEFAULT: "hsl(var(--danger))",
+          soft: "hsl(var(--danger-soft))",
+        },
+        info: {
+          DEFAULT: "hsl(var(--info))",
+          soft: "hsl(var(--info-soft))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+        control: "var(--radius-control)",
+        card: "var(--radius-card)",
+        sheet: "var(--radius-sheet)",
       },
       fontFamily: {
         sans: [
@@ -53,6 +76,9 @@ export default {
         ],
       },
       boxShadow: {
+        card: "var(--shadow-card)",
+        raised: "var(--shadow-raised)",
+        overlay: "var(--shadow-overlay)",
         phone: "0 32px 80px -28px rgba(28, 25, 23, 0.35), 0 8px 24px -12px rgba(28, 25, 23, 0.12)",
       },
       keyframes: {
@@ -69,6 +95,11 @@ export default {
           "0%": { opacity: "0", transform: "scale(0.965) translateY(10px)" },
           "100%": { opacity: "1", transform: "scale(1) translateY(0)" },
         },
+        "star-pop": {
+          "0%": { transform: "scale(0.82)" },
+          "55%": { transform: "scale(1.18)" },
+          "100%": { transform: "scale(1)" },
+        },
       },
       animation: {
         "check-pop":
@@ -76,6 +107,8 @@ export default {
         "check-draw": "check-draw 500ms ease-out 150ms both",
         "reward-in":
           "reward-in 450ms cubic-bezier(0.16, 1, 0.3, 1) both",
+        "star-pop":
+          "star-pop 280ms cubic-bezier(0.16, 1, 0.3, 1) both",
       },
     },
   },

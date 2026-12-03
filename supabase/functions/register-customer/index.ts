@@ -430,11 +430,32 @@ Deno.serve(async (req) => {
     }
   }
 
+  async function linkRecentScans(customerId: string): Promise<void> {
+    if (!sourceQrId) {
+      return;
+    }
+
+    const since = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    const { error } = await admin
+      .from("scans")
+      .update({ customer_id: customerId })
+      .eq("business_id", business.id)
+      .eq("qr_code_id", sourceQrId)
+      .is("customer_id", null)
+      .gte("created_at", since);
+
+    if (error) {
+      // Analytics linking is best effort and must never block sign-up.
+      console.error("Recent scan link failed:", error.message);
+    }
+  }
+
   async function handleReturningCustomer(
     customer: CustomerRow,
   ): Promise<Response> {
     try {
       await updateReturningCustomer(customer);
+      await linkRecentScans(customer.id);
       const rewardCode = await findReturningRewardCode(customer.id);
       return json({ status: "returning", reward_code: rewardCode });
     } catch (error) {
@@ -486,6 +507,8 @@ Deno.serve(async (req) => {
     .maybeSingle<CustomerRow>();
 
   if (!insertError && insertedCustomer) {
+    await linkRecentScans(insertedCustomer.id);
+
     let rewardCode: string | null = null;
     if (template) {
       try {

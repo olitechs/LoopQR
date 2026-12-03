@@ -16,12 +16,15 @@ import {
   QrCode as QrCodeIcon,
   ScanLine,
   ShieldAlert,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 
 import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { normalizeHexColor } from "@/lib/color";
+import { useSound } from "@/lib/sound";
 import { getBusinessBySlug } from "@/lib/queries";
 import {
   redeemReward,
@@ -126,6 +129,7 @@ function formatDate(value: string | null): string {
 
 export default function StaffRedeem() {
   const { slug = "" } = useParams<{ slug: string }>();
+  const { play, muted, toggleMuted } = useSound();
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
   const [step, setStep] = useState<Step>("pin");
@@ -234,6 +238,7 @@ export default function StaffRedeem() {
       });
       setLookup(result);
       setStep("confirm");
+      play("tap");
     } catch (lookupError) {
       if (lookupError instanceof RedeemError) {
         if (lookupError.code === "incorrect_pin") {
@@ -241,13 +246,17 @@ export default function StaffRedeem() {
           setPin("");
           setStep("pin");
           setError("Incorrect PIN. Try again.");
+          play("error");
         } else if (lookupError.code === "unknown") {
           setError("We couldn't check this reward. Check your connection.");
+          play("error");
         } else {
           setError(lookupError.message);
+          play("error");
         }
       } else {
         setError("We couldn't check this reward. Try again.");
+        play("error");
       }
     } finally {
       setBusy(false);
@@ -271,6 +280,7 @@ export default function StaffRedeem() {
       });
       setDone(result);
       setStep("done");
+      play("redeemed");
     } catch (redeemError) {
       if (redeemError instanceof RedeemError) {
         if (redeemError.code === "incorrect_pin") {
@@ -278,6 +288,7 @@ export default function StaffRedeem() {
           setPin("");
           setStep("pin");
           setError("Incorrect PIN. Try again.");
+          play("error");
         } else if (redeemError.code === "already_redeemed") {
           setLookup((current) =>
             current
@@ -292,6 +303,7 @@ export default function StaffRedeem() {
               : current,
           );
           setError("This reward was already redeemed.");
+          play("error");
         } else if (redeemError.code === "expired") {
           setLookup((current) =>
             current
@@ -302,11 +314,14 @@ export default function StaffRedeem() {
               : current,
           );
           setError("This reward has expired.");
+          play("error");
         } else {
           setError(redeemError.message);
+          play("error");
         }
       } else {
         setError("We couldn't redeem this reward. Try again.");
+        play("error");
       }
     } finally {
       setBusy(false);
@@ -334,13 +349,29 @@ export default function StaffRedeem() {
     <div className="min-h-[100svh] bg-stone-100">
       <header className="border-b border-stone-200/80 bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-14 w-full max-w-[480px] items-center justify-between px-4">
-          <Link
-            to="/admin/qr"
-            className="flex h-10 items-center gap-1.5 text-sm font-medium text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Admin
-          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleMuted}
+              aria-pressed={muted}
+              aria-label={muted ? "Turn sounds on" : "Turn sounds off"}
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+            >
+              {muted ? (
+                <VolumeX className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Volume2 className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+
+            <Link
+              to="/dashboard/qr-codes"
+              className="flex h-10 items-center gap-1.5 text-sm font-medium text-stone-500 hover:text-stone-900"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Dashboard
+            </Link>
+          </div>
 
           {business ? (
             <div className="flex min-w-0 items-center gap-2">
@@ -361,7 +392,7 @@ export default function StaffRedeem() {
       <main className="mx-auto w-full max-w-[480px] px-4 pb-12 pt-6">
         {loadState.status === "loading" ? (
           <div className="flex flex-col items-center py-24">
-            <Loader2 className="h-6 w-6 animate-spin text-stone-400" aria-hidden="true" />
+            <Loader2 className="h-6 w-6 text-stone-400" aria-hidden="true" />
             <p className="mt-3 text-sm text-stone-500">Loading…</p>
           </div>
         ) : null}
@@ -537,7 +568,7 @@ export default function StaffRedeem() {
               >
                 {busy ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <Loader2 className="h-4 w-4 " aria-hidden="true" />
                     Looking up
                   </>
                 ) : (
@@ -637,7 +668,7 @@ export default function StaffRedeem() {
                     {busy ? (
                       <>
                         <Loader2
-                          className="h-4 w-4 animate-spin"
+                          className="h-4 w-4 "
                           aria-hidden="true"
                         />
                         Redeeming

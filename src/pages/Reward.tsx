@@ -5,11 +5,6 @@ import { Gift, RefreshCw } from "lucide-react";
 import { PoweredByFooter } from "@/components/PoweredByFooter";
 import { RewardCard } from "@/components/rewards/RewardCard";
 import { Button } from "@/components/ui/button";
-import {
-  brandGradient,
-  neutralGradient,
-  normalizeHexColor,
-} from "@/lib/color";
 import { getReward, RewardError, type RewardDetails } from "@/lib/rewards";
 
 const CODE_PATTERN = /^[A-Z]{2}-[A-HJ-KM-NP-Z2-9]{4}$/;
@@ -82,18 +77,13 @@ export default function Reward() {
     };
   }, [code, reloadKey]);
 
-  const brandColor =
-    state.status === "ready"
-      ? normalizeHexColor(state.reward.business.brand_color)
-      : null;
+  // Business brand color is applied inside the reward card header only.
 
   return (
     <div
       className="flex min-h-[100svh] flex-col"
       style={{
-        backgroundImage: brandColor
-          ? brandGradient(brandColor)
-          : neutralGradient,
+        
       }}
     >
       <main className="mx-auto flex w-full max-w-[430px] flex-1 flex-col justify-center px-4 py-8 sm:px-5">
@@ -101,7 +91,7 @@ export default function Reward() {
           {state.status === "loading" ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <div
-                className="h-8 w-8 animate-spin rounded-full border-2 border-stone-300 border-t-stone-800"
+                className="h-8 w-8 rounded-full border-2 border-stone-300 border-t-stone-800"
                 aria-label="Loading reward"
               />
               <p className="mt-4 text-sm text-stone-500">

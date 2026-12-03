@@ -4,24 +4,49 @@
 
 @layer base {
   :root {
+    /* Neutral scale (stone-like, warm). */
     --background: 40 20% 98%;
     --foreground: 24 10% 10%;
     --card: 0 0% 100%;
     --card-foreground: 24 10% 10%;
+    --surface: 0 0% 100%;
+    --surface-muted: 30 10% 96%;
+    --line: 24 6% 90%;
+
+    /* One accent, themed per business through inline styles. */
     --primary: 24 10% 10%;
     --primary-foreground: 40 20% 98%;
-    --secondary: 30 10% 95%;
-    --secondary-foreground: 24 10% 10%;
-    --muted: 30 10% 95%;
-    --muted-foreground: 25 5% 45%;
     --accent: 30 10% 95%;
     --accent-foreground: 24 10% 10%;
-    --destructive: 0 72% 51%;
+
+    /* Semantic colors. */
+    --success: 152 56% 28%;
+    --success-soft: 150 45% 94%;
+    --warning: 32 88% 35%;
+    --warning-soft: 42 92% 94%;
+    --danger: 0 70% 42%;
+    --danger-soft: 0 80% 96%;
+    --info: 205 62% 35%;
+    --info-soft: 205 70% 95%;
+
+    --muted: 30 10% 95%;
+    --muted-foreground: 25 5% 42%;
+    --destructive: 0 70% 42%;
     --destructive-foreground: 0 0% 98%;
     --border: 24 6% 90%;
-    --input: 24 6% 90%;
+    --input: 24 6% 88%;
     --ring: 24 10% 10%;
-    --radius: 1rem;
+
+    /* Radius scale. */
+    --radius: 0.75rem;
+    --radius-control: 0.75rem;
+    --radius-card: 1rem;
+    --radius-sheet: 1.5rem;
+
+    /* Three shadow levels. */
+    --shadow-card: 0 1px 2px rgba(28, 25, 23, 0.05), 0 8px 24px -18px rgba(28, 25, 23, 0.24);
+    --shadow-raised: 0 2px 4px rgba(28, 25, 23, 0.06), 0 18px 38px -24px rgba(28, 25, 23, 0.32);
+    --shadow-overlay: 0 24px 70px -24px rgba(28, 25, 23, 0.4);
   }
 
   * {
@@ -31,11 +56,13 @@
   html {
     -webkit-tap-highlight-color: transparent;
     text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
   }
 
   body {
     @apply bg-background font-sans text-foreground antialiased;
     min-width: 320px;
+    overflow-wrap: anywhere;
   }
 
   button,
@@ -43,7 +70,59 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
   ::selection {
     background: rgba(28, 25, 23, 0.14);
+  }
+}
+
+@layer utilities {
+  .safe-bottom {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12mm !important;
+    padding: 0 !important;
+  }
+
+  .print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-shadow: none !important;
   }
 }

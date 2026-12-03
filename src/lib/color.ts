@@ -36,6 +36,54 @@ export const neutralGradient = [
   "linear-gradient(180deg, #fcfcfb 0%, #f8f7f5 100%)",
 ].join(", ");
 
+function channelLuminance(value: number): number {
+  const channel = value / 255;
+  return channel <= 0.03928
+    ? channel / 12.92
+    : ((channel + 0.055) / 1.055) ** 2.4;
+}
+
+export function relativeLuminance(hex: string): number {
+  const { r, g, b } = hexToRgb(hex);
+  return (
+    0.2126 * channelLuminance(r) +
+    0.7152 * channelLuminance(g) +
+    0.0722 * channelLuminance(b)
+  );
+}
+
+export function contrastRatio(foreground: string, background: string): number {
+  const a = relativeLuminance(foreground);
+  const b = relativeLuminance(background);
+  const lighter = Math.max(a, b);
+  const darker = Math.min(a, b);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+export function whiteTextContrast(hex: string): {
+  ratio: number;
+  passesAA: boolean;
+} {
+  const ratio = contrastRatio("#FFFFFF", normalizeHexColor(hex));
+  return { ratio: Math.round(ratio * 100) / 100, passesAA: ratio >= 4.5 };
+}
+
+export function readableTextColor(hex: string): string {
+  return contrastRatio("#FFFFFF", normalizeHexColor(hex)) >= 4.5
+    ? "#FFFFFF"
+    : "#1C1917";
+}
+
+export function mixWithWhite(hex: string, amount: number): string {
+  const { r, g, b } = hexToRgb(hex);
+  const mix = (channel: number) =>
+    Math.round(channel + (255 - channel) * Math.min(1, Math.max(0, amount)));
+  return `#${[mix(r), mix(g), mix(b)]
+    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase()}`;
+}
+
 export function getInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) {

@@ -1,11 +1,9 @@
 import { LandingFrame } from "@/components/LandingFrame";
 import { PoweredByFooter } from "@/components/PoweredByFooter";
 import { Skeleton } from "@/components/ui/skeleton";
-import { neutralGradient } from "@/lib/color";
-
 export function LandingSkeleton() {
   return (
-    <LandingFrame backgroundImage={neutralGradient}>
+    <LandingFrame>
       <div
         className="flex flex-1 flex-col items-center justify-center pb-2"
         aria-label="Loading business page"

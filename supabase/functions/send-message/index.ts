@@ -176,13 +176,15 @@ Deno.serve(async (req) => {
       return json({ status: "skipped", reason: "opted_out" });
     }
 
-    if (automation?.is_marketing) {
+    if (automation?.is_marketing || initial.automation_key === "review_request") {
       const timezone = business.timezone || "America/New_York";
       if (isQuietNow(timezone, String(business.quiet_start ?? "21:00").slice(0, 5), String(business.quiet_end ?? "09:00").slice(0, 5))) {
         await finish("queued", { attempts: initial.attempts, next_attempt_at: new Date(Date.now() + 15 * 60 * 1000).toISOString() });
         return json({ status: "queued", deferred: true, reason: "quiet_hours" }, 202);
       }
+    }
 
+    if (automation?.is_marketing) {
       const { data: marketingAutomations, error: marketingError } = await admin
         .from("automations").select("key").eq("business_id", initial.business_id).eq("is_marketing", true);
       if (marketingError) throw new Error("Could not check marketing frequency cap.");
@@ -208,6 +210,7 @@ Deno.serve(async (req) => {
       return json({ status: "skipped", reason: "not_in_allowlist" });
     }
 
+    const siteUrl = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
     let rewardTitle = "";
     let rewardCode = "";
     let expiresDate = "";
@@ -226,13 +229,28 @@ Deno.serve(async (req) => {
       }).format(new Date(reward.expires_at));
     }
 
-    const siteUrl = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
+    // Phase 5 review requests use {{review_link}}. redeem-reward already
+    // resolves it into the stored body, but resolving it here as well keeps
+    // templates queued by other callers working.
+    let reviewLink = "";
+    if (/^[0-9a-f-]{36}$/i.test(initial.reference_id)) {
+      const { data: reviewToken } = await admin
+        .from("review_tokens")
+        .select("token")
+        .eq("reward_id", initial.reference_id)
+        .maybeSingle();
+      if (reviewToken?.token && siteUrl) {
+        reviewLink = siteUrl + "/feedback/" + reviewToken.token;
+      }
+    }
+
     const values: Record<string, string> = {
       first_name: customer.first_name ?? "",
       business_name: business.name ?? "",
       reward_title: rewardTitle,
       reward_code: rewardCode,
       reward_link: rewardCode && siteUrl ? siteUrl + "/r/" + rewardCode : "",
+      review_link: reviewLink,
       expires_date: expiresDate,
       unsubscribe_link: "",
     };

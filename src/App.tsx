@@ -1,73 +1,142 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 
+import { AuthProvider } from "@/lib/auth/AuthProvider";
+import { RequireAuth } from "@/lib/auth/RequireAuth";
+import { SoundProvider } from "@/lib/sound";
+import { queryClient } from "@/lib/queryClient";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+
 import CustomerLanding from "@/pages/CustomerLanding";
+import FeedbackPage from "@/pages/Feedback";
 import NotFound from "@/pages/NotFound";
 import Privacy from "@/pages/Privacy";
+import StaffRedeem from "@/pages/StaffRedeem";
+import Reward from "@/pages/Reward";
 import Terms from "@/pages/Terms";
 
-const AdminQr = lazy(() => import("@/pages/AdminQr"));
-const RewardPage = lazy(() => import("@/pages/Reward"));
-const StaffRedeem = lazy(() => import("@/pages/StaffRedeem"));
+const Login = lazy(() => import("@/pages/Login"));
+const DashboardLayout = lazy(
+  () =>
+    import("@/components/dashboard/DashboardLayout").then(
+      (module) => ({ default: module.DashboardLayout }),
+    ),
+);
+const Overview = lazy(() => import("@/pages/dashboard/Overview"));
+const Customers = lazy(() => import("@/pages/dashboard/Customers"));
+const Rewards = lazy(() => import("@/pages/dashboard/Rewards"));
+const Messages = lazy(() => import("@/pages/dashboard/Messages"));
+const Reviews = lazy(() => import("@/pages/dashboard/Reviews"));
+const QrCodes = lazy(() => import("@/pages/dashboard/QrCodes"));
+const DashboardSettings = lazy(() => import("@/pages/dashboard/Settings"));
 
 function RouteFallback() {
   return (
     <div className="flex min-h-[100svh] items-center justify-center bg-stone-100">
-      <div
-        className="h-8 w-8 animate-spin rounded-full border-2 border-stone-300 border-t-stone-800"
-        aria-label="Loading"
-      />
+      <div className="h-8 w-8 rounded-full border-2 border-stone-300 border-t-stone-800" role="status" aria-label="Loading" />
     </div>
   );
 }
 
+function DashboardFallback() {
+  return (
+    <div className="flex min-h-[100svh] items-center justify-center bg-stone-100">
+      <div className="h-8 w-8 rounded-full border-2 border-stone-300 border-t-stone-800" role="status" aria-label="Loading your dashboard" />
+    </div>
+  );
+}
+
+function DashboardElement({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<DashboardFallback />}>{children}</Suspense>;
+}
+
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Navigate to="/admin/qr" replace />} />
-        <Route path="/b/:slug" element={<CustomerLanding />} />
-        <Route
-          path="/r/:code"
-          element={
-            <Suspense fallback={<RouteFallback />}>
-              <RewardPage />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/staff/redeem/:slug"
-          element={
-            <Suspense fallback={<RouteFallback />}>
-              <StaffRedeem />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/admin/qr"
-          element={
-            <Suspense fallback={<RouteFallback />}>
-              <AdminQr />
-            </Suspense>
-          }
-        />
-        <Route path="/privacy" element={<Privacy />} />
-        <Route path="/terms" element={<Terms />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-
-      <Toaster
-        position="top-center"
-        offset={16}
-        toastOptions={{
-          classNames: {
-            toast:
-              "rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-lg",
-            description: "text-stone-500",
-          },
-        }}
-      />
-    </BrowserRouter>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <SoundProvider>
+          <BrowserRouter>
+            <ErrorBoundary>
+              <Toaster
+                position="top-center"
+                duration={4000}
+                toastOptions={{
+                  classNames: {
+                    toast: "rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-lg",
+                    description: "text-stone-500",
+                  },
+                }}
+              />
+              <Routes>
+                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                <Route
+                  path="/login"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <Login />
+                    </Suspense>
+                  }
+                />
+                <Route element={<RequireAuth />}>
+                  <Route
+                    path="/dashboard"
+                    element={
+                      <DashboardElement>
+                        <DashboardLayout />
+                      </DashboardElement>
+                    }
+                  >
+                    <Route index element={<DashboardElement><Overview /></DashboardElement>} />
+                    <Route path="customers" element={<DashboardElement><Customers /></DashboardElement>} />
+                    <Route path="rewards" element={<DashboardElement><Rewards /></DashboardElement>} />
+                    <Route path="messages" element={<DashboardElement><Messages /></DashboardElement>} />
+                    <Route path="reviews" element={<DashboardElement><Reviews /></DashboardElement>} />
+                    <Route path="qr-codes" element={<DashboardElement><QrCodes /></DashboardElement>} />
+                    <Route path="settings" element={<DashboardElement><DashboardSettings /></DashboardElement>} />
+                  </Route>
+                </Route>
+                <Route
+                  path="/b/:slug"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <CustomerLanding />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/r/:code"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <Reward />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/staff/redeem/:slug"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <StaffRedeem />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/feedback/:token"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <FeedbackPage />
+                    </Suspense>
+                  }
+                />
+                <Route path="/privacy" element={<Privacy />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </ErrorBoundary>
+          </BrowserRouter>
+        </SoundProvider>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }

@@ -8,7 +8,7 @@ import { LandingSkeleton } from "@/components/landing/LandingSkeleton";
 import { LandingStatus } from "@/components/landing/LandingStatus";
 import { PoweredByFooter } from "@/components/PoweredByFooter";
 import { Button } from "@/components/ui/button";
-import { brandGradient, normalizeHexColor, withAlpha } from "@/lib/color";
+import { normalizeHexColor, withAlpha } from "@/lib/color";
 import { getBusinessBySlug, getQrCodeForBusiness } from "@/lib/queries";
 import { logScan } from "@/lib/scans";
 import { isSupabaseConfigured } from "@/lib/supabase";
@@ -175,7 +175,7 @@ export default function CustomerLanding() {
 
   return (
     <>
-      <LandingFrame backgroundImage={brandGradient(brandColor)}>
+      <LandingFrame>
         <div className="flex flex-1 flex-col items-center justify-center pb-2 text-center">
           <BrandLogo
             name={business.name}
@@ -225,7 +225,7 @@ export default function CustomerLanding() {
               aria-label="Loading reward form"
             >
               <Loader2
-                className="h-6 w-6 animate-spin text-white"
+                className="h-6 w-6 text-white"
                 aria-hidden="true"
               />
             </div>

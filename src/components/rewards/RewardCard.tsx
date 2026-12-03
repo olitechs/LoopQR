@@ -3,6 +3,7 @@ import { Check, Copy, Wallet } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 
 import { BrandLogo } from "@/components/BrandLogo";
+import { useSound } from "@/lib/sound";
 import {
   hexToRgb,
   normalizeHexColor,
@@ -81,6 +82,7 @@ export function RewardCard({
   notchColor = "#F8F7F5",
   className,
 }: RewardCardProps) {
+  const { play } = useSound();
   const [copied, setCopied] = useState(false);
   const color = normalizeHexColor(business.brand_color);
   const isActive = reward.status === "active";
@@ -89,6 +91,7 @@ export function RewardCard({
   async function handleCopy() {
     try {
       await copyText(reward.code);
+      play("copy");
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {

@@ -6,15 +6,16 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
 /**
- * Public, anonymous client. Auth is intentionally not enabled in Phase 1.
- * If the environment is not configured yet, `supabase` is null and data helpers
- * throw a friendly error instead of making invalid requests.
+ * One client for the whole app. Auth persistence is enabled so the dashboard
+ * survives refreshes and magic-link redirects can establish a session.
  */
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl!, supabaseAnonKey!, {
       auth: {
-        persistSession: false,
-        autoRefreshToken: false,
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        storageKey: "loopqr-auth",
       },
     })
   : null;

@@ -1,7 +1,8 @@
 /**
- * Phase 3 ships a mock messaging provider only. It writes the message to the
- * Edge Function logs so reward issuance can be verified without an SMS or
- * email account. Real Twilio/Resend providers arrive in Phase 4.
+ * Mock messaging provider used by Phases 4–5. It writes messages to the Edge
+ * Function logs so the queue and review alerts can be verified without an SMS
+ * or email account. Phase 6 swaps this for real Twilio/Resend providers; the
+ * interface and callers stay the same.
  */
 export interface MessagingProvider {
   sendSMS(to: string, body: string): Promise<void>;

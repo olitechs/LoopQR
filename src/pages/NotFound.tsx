@@ -14,10 +14,10 @@ export default function NotFound() {
           The page you&apos;re looking for doesn&apos;t exist.
         </p>
         <Link
-          to="/admin/qr"
+          to="/dashboard"
           className="mt-5 inline-flex h-11 items-center justify-center rounded-xl border border-stone-200 px-4 text-sm font-medium text-stone-700 hover:bg-stone-50"
         >
-          Go to admin
+          Go to dashboard
         </Link>
       </div>
     </div>

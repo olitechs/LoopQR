@@ -1,7 +1,7 @@
 /**
- * Phase 3 ships a mock messaging provider only. The Edge Function mirror logs
+ * Ships a mock messaging provider only. The Edge Function mirror logs
  * to the function logs; in the browser this logs to the console. Real
- * Twilio/Resend providers arrive in Phase 4.
+ * Real Twilio/Resend providers are Phase 7.
  */
 export interface MessagingProvider {
   sendSMS(to: string, body: string): Promise<void>;
