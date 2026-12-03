@@ -191,7 +191,7 @@ Deno.serve(async (req) => {
         const since = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
         const { data: recent, error: recentError } = await admin
           .from("message_log").select("id").eq("customer_id", initial.customer_id)
-          .eq("status", "sent").in("automation_key", keys).gte("created_at", since)
+          .eq("status", "sent").in("automation_key", keys).gte("sent_at", since)
           .neq("id", initial.id).limit(1);
         if (recentError) throw new Error("Could not check marketing frequency cap.");
         if (recent?.length) {
