@@ -338,3 +338,25 @@ where created_at < now() - interval '24 hours';
 - Reward editing UI, campaign scheduling, and multiple active templates.
 - Reviews, POS integration, analytics, tenant settings, and logo uploads.
 - Automated pruning/cron for rate-limit and submission-attempt tables.
+
+## Phase 5 — scheduled automation queue (mock-only)
+
+The Phase 5 runner now generates due campaign messages before processing the queue:
+
+- **Reward reminders:** queues a reminder for an active reward on the configured local calendar date before expiry (`before_expiry` delay).
+- **Win-back:** queues a message when a customer has been inactive for the configured number of days. The seeded cadence is 7 days for restaurants, 30 days for services, and 45 days for boutiques.
+- Each campaign uses the active business-specific message template and automation settings.
+- Only enabled channels with recorded customer consent, a contact address, and no channel opt-out are queued.
+- A unique `(customer_id, automation_key, channel, reference_id)` key prevents duplicate campaign entries. Win-back references the customer's last-visit timestamp; reward reminders reference the reward code.
+- The runner still requires `AUTOMATION_RUNNER_SECRET`, calls the internal sender with `MESSAGE_INTERNAL_SECRET`, and refuses any messaging mode other than `mock`.
+
+Birthday campaigns are not generated yet. They need a yearly birthday-reward issuance rule that is compatible with the existing one-reward-per-customer/template uniqueness constraint. Review requests remain inactive. No cron schedule or real provider is enabled by this phase; invoke the runner manually during acceptance testing.
+
+### Phase 5 acceptance checks
+
+1. Use a dedicated test customer whose last visit is older than that business's win-back delay and whose test contact addresses are in `TEST_ALLOWLIST`.
+2. Invoke `run-automations` with the runner secret. Confirm `generation.inserted` reports the new queued candidates and `processed.simulated` reports mock processing.
+3. Query `message_log` for the test customer. Confirm campaign rows have `status = 'sent'`, a `provider_message_id` beginning with `mock:`, and `error = 'MOCK_ONLY_NOT_DELIVERED'`.
+4. Invoke the runner again. Confirm the same reference does not create another row.
+5. Confirm customers without channel consent, with an opt-out, or without a contact address do not receive generated queue rows.
+6. Keep `MESSAGING_MODE=mock` and `TEST_MODE=true`. A `mock:` message ID means simulated only, never delivered.
