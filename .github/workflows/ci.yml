@@ -6,6 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
 
+# CI uses a fixed Supabase CLI release to avoid GitHub Releases API lookups.
 jobs:
   web:
     name: Web build and provider tests
