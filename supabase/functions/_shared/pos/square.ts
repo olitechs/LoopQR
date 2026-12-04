@@ -50,7 +50,9 @@ export type SquareEnvironment = "sandbox" | "production";
 
 export function squareEnvironment(): SquareEnvironment {
   const value = env("SQUARE_ENVIRONMENT").toLowerCase();
-  return value === "sandbox" || value === "test" ? "sandbox" : "production";
+  // Fail safe: Square must be explicitly switched to production after a
+  // separately reviewed launch. Missing configuration always targets sandbox.
+  return value === "production" ? "production" : "sandbox";
 }
 
 function squareBaseUrl(): string {
