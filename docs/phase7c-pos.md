@@ -64,7 +64,8 @@ verify_jwt = false
 supabase db push
 
 # 2. Deploy the functions
-supabase functions deploy pos-webhook
+#    --no-verify-jwt is the CLI equivalent of the config.toml entry above.
+supabase functions deploy pos-webhook --no-verify-jwt
 supabase functions deploy pos-simulate
 supabase functions deploy redeem-reward
 
