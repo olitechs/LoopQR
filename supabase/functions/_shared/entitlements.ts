@@ -2,7 +2,6 @@
 // Never trust the client for plan/status; read subscriptions + plans.
 // Service-role only (callers are Edge Functions / DB triggers).
 
-import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.47.10";
 import { messagingProvider } from "./messaging.ts";
 
 export type PlanKey = "starter" | "growth" | "pro";
@@ -94,7 +93,7 @@ type DB = any;
 const GROWTH_LABEL = "Available on Growth";
 
 export async function getPlan(db: DB, planKey: PlanKey): Promise<PlanRow | null> {
-  const { data } = await db.from("plans").select("*").eq("key", planKey).maybeSingle<PlanRow>();
+  const { data } = await db.from("plans").select("*").eq("key", planKey).maybeSingle() as Promise<{ data: PlanRow | null }>;
   return data ?? null;
 }
 
@@ -103,7 +102,7 @@ export async function getSubscription(db: DB, businessId: string): Promise<Subsc
     .from("subscriptions")
     .select("*")
     .eq("business_id", businessId)
-    .maybeSingle<SubscriptionRow>();
+    .maybeSingle() as Promise<{ data: SubscriptionRow | null }>;
   return data ?? null;
 }
 
@@ -117,7 +116,7 @@ export async function getCurrentUsage(db: DB, businessId: string): Promise<Usage
     .order("period_start", { ascending: false })
     .limit(1);
   if (sub?.current_period_start) query = query.lte("period_start", now);
-  const { data } = await query.maybeSingle<UsageRow>();
+  const { data } = await query.maybeSingle() as Promise<{ data: UsageRow | null }>;
   return data ?? null;
 }
 
