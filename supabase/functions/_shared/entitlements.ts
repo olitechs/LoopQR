@@ -85,7 +85,11 @@ export interface EntitlementResult {
   period_end: string | null;
 }
 
-type DB = SupabaseClient;
+// Edge Functions import Supabase clients through both npm: and esm.sh: URLs.
+// Their duplicate class declarations are nominally incompatible in Deno,
+// although the query/RPC surface used below is the same.
+// deno-lint-ignore no-explicit-any
+type DB = any;
 
 const GROWTH_LABEL = "Available on Growth";
 
