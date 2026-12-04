@@ -172,3 +172,49 @@
   cursor: not-allowed;
   opacity: 0.55;
 }
+
+/* Compact settings switches: keep the thumb fully inset inside the pill. */
+.settings-toggle-track {
+  box-sizing: border-box;
+  display: block;
+  width: 44px;
+  min-width: 44px;
+  height: 24px;
+  flex: 0 0 44px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong, hsl(var(--border)));
+  border-radius: 999px;
+  background: var(--fill-secondary, hsl(var(--muted)));
+  transition: background 150ms ease, border-color 150ms ease;
+  cursor: pointer;
+}
+.settings-toggle-track[data-state="checked"] {
+  background: var(--fill-primary, hsl(var(--primary)));
+  border-color: var(--fill-primary, hsl(var(--primary)));
+}
+.settings-toggle-track.toggle-accent[data-state="checked"] {
+  background: var(--fill-accent, hsl(var(--primary)));
+  border-color: var(--fill-accent, hsl(var(--primary)));
+}
+.settings-toggle-track.toggle-danger[data-state="checked"] {
+  background: var(--fill-danger, hsl(var(--danger)));
+  border-color: var(--fill-danger, hsl(var(--danger)));
+}
+.settings-toggle-track:focus-visible {
+  outline: 2px solid var(--fill-accent, hsl(var(--ring)));
+  outline-offset: 2px;
+}
+.settings-toggle-thumb {
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 2px;
+  border-radius: 50%;
+  background: var(--text-muted, hsl(var(--muted-foreground)));
+  transition: transform 150ms ease, background 150ms ease;
+  pointer-events: none;
+}
+.settings-toggle-thumb.is-checked {
+  transform: translateX(20px);
+  background: #fff;
+}
