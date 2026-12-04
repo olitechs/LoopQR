@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from "../_shared/service-role.ts";
+import { assertEntitlement } from "../_shared/entitlements.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -22,6 +23,11 @@ Deno.serve(async (req: Request) => {
     const db = createServiceRoleClient();
     const { data: business } = await db.from("businesses").select("id,name,business_type").eq("slug", slug).maybeSingle();
     if (!business) return sse({ type: "error", code: "business_not_found" }, 404);
+    // Phase 8: server-side feature gate.
+    const gate = await assertEntitlement(db, business.id, "ai_assistant");
+    if (!gate.allowed) {
+      return eventStream("This feature is available on Growth. Upgrade to enable the assistant.", [], true);
+    }
     const { data: settings } = await db.from("assistant_settings").select("enabled").eq("business_id", business.id).maybeSingle();
     if (!settings?.enabled) return eventStream("The business information assistant is not enabled.", [], true);
 

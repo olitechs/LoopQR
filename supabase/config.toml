@@ -5,6 +5,8 @@
 # - pos-retry / pos-reconcile require owner-admin auth or POS_CRON_SECRET.
 # - pos-simulate validates the Supabase user and business-owner role.
 # - redeem-reward validates the staff PIN and applies rate limiting.
+# - stripe-webhook verifies Stripe signature (constant-time); idempotent.
+# - customer-facing-status is public read-only (printed QR never breaks).
 
 [functions.pos-webhook]
 verify_jwt = false
@@ -22,4 +24,10 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.redeem-reward]
+verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.customer-facing-status]
 verify_jwt = false

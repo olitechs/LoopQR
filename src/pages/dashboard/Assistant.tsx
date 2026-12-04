@@ -56,11 +56,15 @@ function formatPrice(cents: number | null, currency: string): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
 }
 
+import { FeatureGate } from "@/components/FeatureGate";
+import { useBillingFeature } from "@/lib/dashboard/useBillingFeature";
+
 export default function Assistant() {
   const { activeMembership } = useAuth();
   const businessId = activeMembership?.business_id;
   const businessType = activeMembership?.business?.business_type ?? "restaurant";
   const [tab, setTab] = useState<Tab>("catalog");
+  const aiAssistant = useBillingFeature("ai_assistant");
 
   if (!businessId) {
     return (
@@ -68,6 +72,10 @@ export default function Assistant() {
         <h1 className="text-lg font-semibold tracking-tight text-stone-950">No business selected</h1>
       </div>
     );
+  }
+
+  if (!aiAssistant) {
+    return <FeatureGate locked={true} label="Available on Growth"><span /></FeatureGate>;
   }
 
   return (

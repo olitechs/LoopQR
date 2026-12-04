@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+﻿import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Mail, Phone, Search, Trash2, UserRound } from "lucide-react";
 
@@ -18,7 +18,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { deleteCustomer, getCustomerTimeline, listCustomers } from "@/lib/dashboard/api";
+import { deleteCustomer, exportCustomersCsv, getCustomerTimeline, listCustomers } from "@/lib/dashboard/api";
 import { listCustomerVisits, type VisitRow } from "@/lib/dashboard/posApi";
 import type { CustomerRow, TimelineEvent } from "@/lib/dashboard/types";
 
@@ -55,73 +55,13 @@ function RevealPhone({ phone }: { phone: string }) {
 }
 function formatDate(value: string | null | undefined): string {
   if (!value) {
-    return "—";
+    return "â€”";
   }
   return new Date(value).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
-}
-
-function exportCsv(rows: CustomerRow[]): void {
-  const header = [
-    "id",
-    "first_name",
-    "phone",
-    "email",
-    "birthday_month",
-    "birthday_day",
-    "visit_count",
-    "created_at",
-    "consent_sms",
-    "consent_email",
-    "consent_at",
-    "consent_text",
-    "sms_opted_out",
-    "email_opted_out",
-    "opted_out_at",
-  ];
-  const escape = (value: unknown) => {
-    const text = value == null ? "" : String(value);
-    if (/[",\n]/.test(text)) {
-      return `"${text.replace(/"/g, '""')}"`;
-    }
-    return text;
-  };
-  const lines = [
-    header.join(","),
-    ...rows.map((row) =>
-      [
-        row.id,
-        row.first_name,
-        row.phone,
-        row.email ?? "",
-        row.birthday_month ?? "",
-        row.birthday_day ?? "",
-        row.visit_count,
-        row.created_at,
-        row.consent_sms,
-        row.consent_email,
-        row.consent_at ?? "",
-        row.consent_text ?? "",
-        row.sms_opted_out,
-        row.email_opted_out,
-        row.opted_out_at ?? "",
-      ]
-        .map(escape)
-        .join(","),
-    ),
-  ];
-  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "customers.csv";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
 }
 
 export default function Customers() {
@@ -274,7 +214,7 @@ export default function Customers() {
   }
 
   function handleExport() {
-    exportCsv(filtered);
+    void exportCustomersCsv(businessId!);
   }
 
   return (
@@ -361,7 +301,7 @@ export default function Customers() {
                         className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide hover:text-stone-900"
                       >
                         {label}
-                        <span aria-hidden="true">{sortKey === key ? (sortAsc ? "↑" : "↓") : ""}</span>
+                        <span aria-hidden="true">{sortKey === key ? (sortAsc ? "â†‘" : "â†“") : ""}</span>
                       </button>
                     </th>
                   ))}
@@ -414,7 +354,7 @@ export default function Customers() {
                         </button>
                         <p className="mt-0.5 text-xs text-stone-500">
                           <RevealPhone phone={row.phone} />
-                          {row.email ? ` · ${row.email}` : ""}
+                          {row.email ? ` Â· ${row.email}` : ""}
                         </p>
                       </td>
                       <td className="px-2 py-3">{row.visit_count}</td>
@@ -456,7 +396,7 @@ export default function Customers() {
             <DrawerTitle>{selected.first_name}</DrawerTitle>
             <DrawerDescription>
               <RevealPhone phone={selected.phone} />
-              {selected.email ? ` · ${selected.email}` : ""}
+              {selected.email ? ` Â· ${selected.email}` : ""}
             </DrawerDescription>
             <CustomerVisits businessId={businessId} customerId={selected.id} />
             <CustomerTimeline businessId={businessId} customerId={selected.id} />
@@ -489,7 +429,7 @@ export default function Customers() {
 }
 
 function formatMoney(cents: number | null): string {
-  if (cents == null) return "—";
+  if (cents == null) return "â€”";
   return (cents / 100).toLocaleString("en-US", {
     style: "currency",
     currency: "USD",

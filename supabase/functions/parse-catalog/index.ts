@@ -1,5 +1,6 @@
 import { createServiceRoleClient, supabaseAnonKey, supabaseUrl } from "../_shared/service-role.ts";
 import { getAuthUserId, isBusinessMember } from "../_shared/member-auth.ts";
+import { assertEntitlement } from "../_shared/entitlements.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 Deno.serve(async (req: Request) => {
@@ -13,6 +14,8 @@ Deno.serve(async (req: Request) => {
     if (!businessId) return json({ error: "missing_business" }, 400);
     const db = createServiceRoleClient();
     if (!(await isBusinessMember(db, userId, businessId))) return json({ error: "forbidden" }, 403);
+    const gate = await assertEntitlement(db, businessId, "ai_assistant");
+    if (!gate.allowed) return json({ error: "feature_locked", message: gate.locked_label ?? "Available on Growth" }, 403);
     let source = String(input?.text ?? "");
     if (input?.file?.kind === "csv" && typeof input.file.data === "string") {
       try { source = new TextDecoder().decode(Uint8Array.from(atob(input.file.data), c => c.charCodeAt(0))); } catch { source = input.file.data; }

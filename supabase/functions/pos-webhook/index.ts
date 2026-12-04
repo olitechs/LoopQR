@@ -10,6 +10,7 @@
 // acknowledged with 200 and ignored.
 
 import { recordPosAudit } from "../_shared/pos/audit.ts";
+import { assertEntitlement } from "../_shared/entitlements.ts";
 import { processPosEvent } from "../_shared/pos/process.ts";
 import {
   consumePosRateLimit,
@@ -119,6 +120,12 @@ Deno.serve(async (req) => {
   }
   if (connection.status === "disconnected") {
     return json({ error: "connection_disabled" }, 410);
+  }
+
+  // Phase 8: server-side feature gate. Valid signed events are still acked.
+  const posGate = await assertEntitlement(db, connection.business_id, "pos");
+  if (!posGate.allowed) {
+    return json({ ok: true, ignored: true, feature_locked: true });
   }
 
   const provider = getPosProvider(connection.provider);

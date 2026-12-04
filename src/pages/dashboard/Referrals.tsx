@@ -29,9 +29,13 @@ type ReferralRow = {
 
 const db = () => supabase!;
 
+import { FeatureGate } from "@/components/FeatureGate";
+import { useBillingFeature } from "@/lib/dashboard/useBillingFeature";
+
 export default function Referrals() {
   const { activeMembership } = useAuth();
   const businessId = activeMembership?.business_id;
+  const referralsFeature = useBillingFeature("referrals");
 
   const settingsQuery = useQuery<ReferralSettings | null>({
     queryKey: ["dashboard", "referral-settings", businessId],
@@ -85,6 +89,8 @@ export default function Referrals() {
   if (!businessId) return <div className="rounded-card border border-stone-200 bg-white p-8 text-center shadow-card"><h1 className="text-lg font-semibold text-stone-950">No business selected</h1></div>;
   if (settingsQuery.isPending) return <LoadingBlock rows={4} />;
   if (settingsQuery.isError) return <ErrorState title="Couldn't load referrals" onRetry={() => void settingsQuery.refetch()} />;
+
+  if (!referralsFeature) return <FeatureGate locked={true} label="Available on Growth"><span /></FeatureGate>;
 
   return (
     <div className="space-y-6">

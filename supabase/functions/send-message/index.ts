@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.47.10";
+import { assertEntitlement, notifyOwnerOnce, recordEmailUsage, recordSmsUsage } from "../_shared/entitlements.ts";
 
 type Channel = "sms" | "email";
 type MessageRow = {
@@ -203,6 +204,31 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Phase 8: automations pause immediately if not entitled.
+    const automationGate = await assertEntitlement(admin, initial.business_id, "automations");
+    if (!automationGate.allowed) {
+      await finish("skipped", { skip_reason: "not_entitled" });
+      return json({ status: "skipped", reason: "not_entitled" });
+    }
+
+    // Phase 8: server-side SMS credit check. Marketing stops at 0; transactional
+    // (welcome, reward delivery) gets a 10% overage buffer.
+    if (initial.channel === "sms") {
+      const isMarketing = automation?.is_marketing === true;
+      const credit = await assertEntitlement(admin, initial.business_id, "sms_credits", { marketing: isMarketing });
+      if (!credit.allowed) {
+        await finish("skipped", { skip_reason: "out_of_credits" });
+        await notifyOwnerOnce(
+          admin,
+          initial.business_id,
+          `out_of_credits:${credit.period_start ?? ""}`,
+          "SMS credits exhausted",
+          "Marketing SMS are paused. Transactional messages get a 10% buffer. Buy SMS credits or wait for your next period.",
+        );
+        return json({ status: "skipped", reason: "out_of_credits" });
+      }
+    }
+
     const allowlist = parseAllowlist();
     const testMode = (Deno.env.get("TEST_MODE") ?? "true").toLowerCase() !== "false";
     if (testMode && !allowlist.has(initial.to_address.toLowerCase())) {
@@ -266,6 +292,9 @@ Deno.serve(async (req) => {
       sent_at: new Date().toISOString(),
       next_attempt_at: null,
     });
+    // Phase 8: count usage after a successful send.
+    if (initial.channel === "sms") await recordSmsUsage(admin, initial.business_id);
+    else await recordEmailUsage(admin, initial.business_id);
     console.log("[messaging:mock] simulated " + initial.channel + " to " + maskedAddress(initial.to_address, initial.channel) + " message=" + initial.id);
     return json({ status: "sent", mode: "mock", delivered: false, message_id: initial.id });
   } catch (error) {

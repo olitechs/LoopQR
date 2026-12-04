@@ -26,8 +26,12 @@ const Messages = lazy(() => import("@/pages/dashboard/Messages"));
 const Reviews = lazy(() => import("@/pages/dashboard/Reviews"));
 const QrCodes = lazy(() => import("@/pages/dashboard/QrCodes"));
 const DashboardSettings = lazy(() => import("@/pages/dashboard/Settings"));
+const Billing = lazy(() => import("@/pages/dashboard/Billing"));
 const Assistant = lazy(() => import("@/pages/dashboard/Assistant"));
 const Referrals = lazy(() => import("@/pages/dashboard/Referrals"));
+
+const Platform = lazy(() => import("@/pages/Platform"));
+const PlatformImpersonate = lazy(() => import("@/pages/PlatformImpersonate"));
 
 function RouteFallback() {
   return (
@@ -77,6 +81,8 @@ export default function App() {
                   }
                 />
                 <Route element={<RequireAuth />}>
+                  <Route path="/platform" element={<Suspense fallback={<RouteFallback />}><Platform /></Suspense>} />
+                  <Route path="/platform/impersonate/:businessId" element={<Suspense fallback={<RouteFallback />}><PlatformImpersonate /></Suspense>} />
                   <Route
                     path="/dashboard"
                     element={
@@ -92,6 +98,7 @@ export default function App() {
                     <Route path="reviews" element={<DashboardElement><Reviews /></DashboardElement>} />
                     <Route path="qr-codes" element={<DashboardElement><QrCodes /></DashboardElement>} />
                     <Route path="settings" element={<DashboardElement><DashboardSettings /></DashboardElement>} />
+                    <Route path="billing" element={<DashboardElement><Billing /></DashboardElement>} />
                     <Route path="assistant" element={<DashboardElement><Assistant /></DashboardElement>} />
                     <Route path="referrals" element={<DashboardElement><Referrals /></DashboardElement>} />
                   </Route>

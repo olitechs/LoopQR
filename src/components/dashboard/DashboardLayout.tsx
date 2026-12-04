@@ -1,4 +1,5 @@
 import {
+  CreditCard,
   Gift,
   LayoutDashboard,
   LogOut,
@@ -12,6 +13,7 @@ import {
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
+import { TrialBanner } from "@/components/dashboard/TrialBanner";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth/AuthProvider";
@@ -27,6 +29,7 @@ const TABS = [
   { to: "/dashboard/settings", label: "Settings", icon: Settings },
   { to: "/dashboard/assistant", label: "Assistant", icon: Sparkles },
   { to: "/dashboard/referrals", label: "Referrals", icon: Gift },
+  { to: "/dashboard/billing", label: "Billing", icon: CreditCard },
 ];
 
 function LoadingScreen() {
@@ -135,6 +138,7 @@ export function DashboardLayout() {
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:px-8 lg:pb-10">
+          <TrialBanner />
           <Outlet />
         </main>
       </div>

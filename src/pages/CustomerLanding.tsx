@@ -7,6 +7,8 @@ import { LandingFrame } from "@/components/LandingFrame";
 import { LandingSkeleton } from "@/components/landing/LandingSkeleton";
 import { LandingStatus } from "@/components/landing/LandingStatus";
 import { PoweredByFooter } from "@/components/PoweredByFooter";
+import { CustomerUnavailable } from "@/components/CustomerUnavailable";
+import { customerFacingAllowed } from "@/components/CustomerUnavailable";
 import { BrowseMenuSheet } from "@/components/assistant/BrowseMenuSheet";
 import { Button } from "@/components/ui/button";
 import { normalizeHexColor, withAlpha } from "@/lib/color";
@@ -49,13 +51,18 @@ export default function CustomerLanding() {
   const [referrerName, setReferrerName] = useState<string | null>(null);
   const [referralValid, setReferralValid] = useState(false);
   const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [blocked, setBlocked] = useState(false);
   const [claimMounted, setClaimMounted] = useState(false);
   const [claimOpen, setClaimOpen] = useState(false);
   const lastScanKey = useRef<string | null>(null);
 
   // referral: store ?ref, validate, expose referrer first name only
   useEffect(() => {
+    let cancelled = false;
     const slugStr = slug ?? "";
+    if (slugStr) {
+      void customerFacingAllowed(slugStr).then((allowed) => { if (!cancelled) setBlocked(!allowed); });
+    }
     const key = `loopqr_ref:${slugStr}`;
     let code = refParam;
     try {
@@ -72,7 +79,6 @@ export default function CustomerLanding() {
       setReferrerName(null);
       return;
     }
-    let cancelled = false;
     void supabase.functions
       .invoke("referral-info", { body: { business_slug: slugStr, ref: code } })
       .then(({ data }) => {
@@ -189,6 +195,8 @@ export default function CustomerLanding() {
   if (state.status === "loading") {
     return <LandingSkeleton />;
   }
+
+  if (blocked) return <CustomerUnavailable />;
 
   if (state.status === "not-found") {
     return (

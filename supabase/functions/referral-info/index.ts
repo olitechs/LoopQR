@@ -3,6 +3,7 @@
 // No phone/email/private data. Service role. No direct public RLS access.
 
 import { createServiceRoleClient } from "../_shared/service-role.ts";
+import { assertEntitlement } from "../_shared/entitlements.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -28,6 +29,9 @@ Deno.serve(async (req: Request) => {
 
   const { data: business } = await db.from("businesses").select("id").eq("slug", slug).maybeSingle();
   if (!business) return json({ valid: false });
+  // Phase 8: server-side feature gate (referrals available on Growth+).
+  const gate = await assertEntitlement(db, business.id, "referrals");
+  if (!gate.allowed) return json({ valid: false, feature_locked: true, message: gate.locked_label ?? "Available on Growth" });
 
   const { data: referrer } = await db.from("customers").select("id, first_name").eq("business_id", business.id).eq("referral_code", code).maybeSingle();
   if (!referrer) return json({ valid: false });

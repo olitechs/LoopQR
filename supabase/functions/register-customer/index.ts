@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.47.10";
 import { parsePhoneNumberFromString } from "npm:libphonenumber-js@1.11.17";
 import { z } from "npm:zod@3.24.1";
 import { createReferralOnSignup } from "../_shared/referrals.ts";
+import { assertEntitlement } from "../_shared/entitlements.ts";
 
 
 const corsHeaders = {
@@ -482,6 +483,12 @@ Deno.serve(async (req) => {
 
   if (existing) {
     return await handleReturningCustomer(existing);
+  }
+
+  // Phase 8: server-side customers_max plan limit.
+  const custGate = await assertEntitlement(admin, business.id, "customers_max");
+  if (!custGate.allowed) {
+    return json({ error: "customers_max_reached", message: "This business has reached its customer limit.", ...custGate }, 403);
   }
 
   const { data: insertedCustomer, error: insertError } = await admin

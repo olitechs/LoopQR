@@ -1,4 +1,5 @@
 // Shared referral logic. Server-side anti-abuse. No raw IP stored; salted hash.
+import { assertEntitlement } from "./entitlements.ts";
 // deno-lint-ignore no-explicit-any
 type DB = any;
 
@@ -71,6 +72,8 @@ export async function createReferralOnSignup(opts: {
 
   const { data: settings } = await db.from("referral_settings").select("*").eq("business_id", businessId).maybeSingle();
   if (!settings?.enabled) return { created: false };
+  // Phase 8: referrals feature gate.
+  if (!(await assertEntitlement(db, businessId, "referrals")).allowed) return { created: false, reject_reason: "feature_locked" };
 
   // valid referral code owner in THIS business; expose only first name downstream
   const { data: referrer } = await db.from("customers").select("id, phone, email, referral_code, first_name").eq("business_id", businessId).eq("referral_code", code).maybeSingle();
@@ -142,6 +145,8 @@ export async function qualifyReferral(opts: {
 
   const { data: settings } = await db.from("referral_settings").select("*").eq("business_id", businessId).maybeSingle();
   if (!settings?.enabled) return { qualified: false };
+  // Phase 8: referrals feature gate.
+  if (!(await assertEntitlement(db, businessId, "referrals")).allowed) return { qualified: false };
 
   // re-check cap
   const cap = typeof settings.max_rewards_per_referrer === "number" ? settings.max_rewards_per_referrer : 10;

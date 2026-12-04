@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.47.10";
+import { assertEntitlement } from "../_shared/entitlements.ts";
 
 type Channel = "sms" | "email";
 type Business = {
@@ -98,6 +99,9 @@ Deno.serve(async (req) => {
     const businessAutomations = ((automations ?? []) as Automation[])
       .filter((item) => item.business_id === business.id);
     if (!businessAutomations.length) continue;
+    // Phase 8: automations pause immediately when not entitled.
+    const gate = await assertEntitlement(admin, business.id, "automations");
+    if (!gate.allowed) continue;
     const timezone = business.timezone || "UTC";
     const { data: customers, error: customerError } = await admin
       .from("customers")

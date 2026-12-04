@@ -11,6 +11,7 @@ import { z } from "npm:zod@3.24.1";
 
 import { getAuthUserId } from "../_shared/member-auth.ts";
 import { recordPosAudit } from "../_shared/pos/audit.ts";
+import { assertEntitlement } from "../_shared/entitlements.ts";
 import { constantTimeEqual } from "../_shared/pos/crypto.ts";
 import { isOwnerOrAdmin } from "../_shared/pos/owner.ts";
 import {
@@ -66,6 +67,11 @@ async function processOne(
 ) {
   if (event.applied_at) {
     return { event_id: event.id, status: "skipped", reason: "already_applied" };
+  }
+  // Phase 8: server-side feature gate.
+  const posGate = await assertEntitlement(db, event.business_id, "pos");
+  if (!posGate.allowed) {
+    return { event_id: event.id, status: "skipped", reason: "feature_locked", message: posGate.locked_label ?? "Available on Growth" };
   }
 
   const { error: resetError } = await db

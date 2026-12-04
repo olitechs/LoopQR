@@ -37,6 +37,17 @@ async function readFunctionError(error: unknown): Promise<string | null> {
   }
 }
 
+export async function exportCustomersCsv(businessId: string): Promise<void> {
+  const { data, error } = await client().functions.invoke("export-csv", { body: { business_id: businessId } });
+  if (error) throw new Error((error as { message?: string }).message ?? "Could not export CSV.");
+  const text = typeof data === "string" ? data : JSON.stringify(data);
+  const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url; anchor.download = "customers.csv";
+  document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+}
+
 async function invoke<T>(
   name: string,
   body: Record<string, unknown>,

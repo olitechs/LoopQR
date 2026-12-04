@@ -21,6 +21,7 @@ import {
   isBusinessMember,
 } from "../_shared/member-auth.ts";
 import { recordPosAudit } from "../_shared/pos/audit.ts";
+import { assertEntitlement } from "../_shared/entitlements.ts";
 import {
   currentKeyVersion,
   decryptSecret,
@@ -443,6 +444,10 @@ async function handleAction(req: Request): Promise<Response> {
   if (input.action === "start") {
     if (provider.id !== "square") {
       return json({ error: "provider_not_supported" }, 400);
+    }
+    const posGate = await assertEntitlement(db, input.business_id, "pos");
+    if (!posGate.allowed) {
+      return json({ error: "feature_locked", message: posGate.locked_label ?? "Available on Growth" }, 403);
     }
     if (!squareIsConfigured()) {
       return json(

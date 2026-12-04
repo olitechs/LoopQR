@@ -10,6 +10,7 @@ import { z } from "npm:zod@3.24.1";
 
 import { getAuthUserId } from "../_shared/member-auth.ts";
 import { recordPosAudit } from "../_shared/pos/audit.ts";
+import { assertEntitlement } from "../_shared/entitlements.ts";
 import {
   constantTimeEqual,
   currentKeyVersion,
@@ -147,6 +148,11 @@ async function reconcileConnection(
   options: { since?: string; until?: string; maxDays: number },
 ) {
   const provider = getPosProvider(connection.provider);
+  // Phase 8: server-side feature gate.
+  const posGate = await assertEntitlement(db, connection.business_id, "pos");
+  if (!posGate.allowed) {
+    return { connection_id: connection.id, status: "skipped", reason: "feature_locked", message: posGate.locked_label ?? "Available on Growth" };
+  }
   if (!provider?.reconcile) {
     return {
       connection_id: connection.id,

@@ -13,6 +13,7 @@ import { z } from "npm:zod@3.24.1";
 import { createServiceRoleClient } from "../_shared/service-role.ts";
 import { getAuthUserId } from "../_shared/member-auth.ts";
 import { recordPosAudit } from "../_shared/pos/audit.ts";
+import { assertEntitlement } from "../_shared/entitlements.ts";
 import { currentKeyVersion, encryptSecret } from "../_shared/pos/crypto.ts";
 import { isOwnerOrAdmin } from "../_shared/pos/owner.ts";
 import { mockPosProvider } from "../_shared/pos/registry.ts";
@@ -85,6 +86,11 @@ Deno.serve(async (req) => {
   const db = createServiceRoleClient();
   if (!(await isOwnerOrAdmin(db, userId, input.business_id))) {
     return json({ error: "forbidden", message: "Only owners can manage POS connections." }, 403);
+  }
+  // Phase 8: server-side feature gate (POS available on Growth+).
+  const posGate = await assertEntitlement(db, input.business_id, "pos");
+  if (!posGate.allowed) {
+    return json({ error: "feature_locked", message: posGate.locked_label ?? "Available on Growth" }, 403);
   }
 
   const { data: business } = await db
