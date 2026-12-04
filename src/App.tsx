@@ -8,6 +8,7 @@ import { RequireAuth } from "@/lib/auth/RequireAuth";
 import { SoundProvider } from "@/lib/sound";
 import { queryClient } from "@/lib/queryClient";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 
 import CustomerLanding from "@/pages/CustomerLanding";
 import FeedbackPage from "@/pages/Feedback";
@@ -18,12 +19,6 @@ import Reward from "@/pages/Reward";
 import Terms from "@/pages/Terms";
 
 const Login = lazy(() => import("@/pages/Login"));
-const DashboardLayout = lazy(
-  () =>
-    import("@/components/dashboard/DashboardLayout").then(
-      (module) => ({ default: module.DashboardLayout }),
-    ),
-);
 const Overview = lazy(() => import("@/pages/dashboard/Overview"));
 const Customers = lazy(() => import("@/pages/dashboard/Customers"));
 const Rewards = lazy(() => import("@/pages/dashboard/Rewards"));
