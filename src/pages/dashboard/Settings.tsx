@@ -1229,28 +1229,30 @@ export default function DashboardSettings() {
             onChange={setSmsEnabled}
             label="Send SMS rewards and updates"
             description="Turn off to pause text messages for this business."
+            variant="accent"
           />
           <Toggle
             checked={emailEnabled}
             onChange={setEmailEnabled}
             label="Send email rewards and updates"
             description="Turn off to pause email messages for this business."
+            variant="accent"
           />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Timezone" htmlFor="timezone">
-              <select
-                id="timezone"
-                value={timezone}
-                onChange={(event) => setTimezone(event.target.value)}
-                className="h-12 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
-              >
-                {TIMEZONES.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </Field>
+          <Field label="Timezone" htmlFor="timezone">
+            <select
+              id="timezone"
+              value={timezone}
+              onChange={(event) => setTimezone(event.target.value)}
+              className="h-12 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+            >
+              {TIMEZONES.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
             <Field label="Quiet hours start" htmlFor="quiet-start">
               <Input
                 id="quiet-start"
@@ -1259,6 +1261,7 @@ export default function DashboardSettings() {
                 onChange={(event) => setQuietStart(event.target.value)}
                 className="h-12"
               />
+              <p className="mt-1 text-xs leading-5 text-stone-500">Messages won't send after this time</p>
             </Field>
             <Field label="Quiet hours end" htmlFor="quiet-end">
               <Input
@@ -1268,6 +1271,7 @@ export default function DashboardSettings() {
                 onChange={(event) => setQuietEnd(event.target.value)}
                 className="h-12"
               />
+              <p className="mt-1 text-xs leading-5 text-stone-500">Messages resume from this time</p>
             </Field>
           </div>
           <Toggle

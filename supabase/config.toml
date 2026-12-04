@@ -1,17 +1,25 @@
-project_id = "loopqr"
+# LoopQR Supabase function configuration.
+# These endpoints validate requests inside their handlers:
+# - pos-webhook verifies each provider HMAC signature.
+# - pos-oauth verifies signed OAuth state / dashboard auth.
+# - pos-retry / pos-reconcile require owner-admin auth or POS_CRON_SECRET.
+# - pos-simulate validates the Supabase user and business-owner role.
+# - redeem-reward validates the staff PIN and applies rate limiting.
 
-# Public provider callback and signed webhook. Signatures/state are verified
-# inside the functions.
 [functions.pos-webhook]
 verify_jwt = false
 
 [functions.pos-oauth]
 verify_jwt = false
 
-# Owner JWT or POS_CRON_SECRET is verified inside the function, so cron can
-# invoke these without a user JWT.
 [functions.pos-retry]
 verify_jwt = false
 
 [functions.pos-reconcile]
+verify_jwt = false
+
+[functions.pos-simulate]
+verify_jwt = false
+
+[functions.redeem-reward]
 verify_jwt = false

@@ -201,19 +201,21 @@ export function Toggle({
   label,
   description,
   disabled = false,
+  variant = "default",
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
   description?: string;
   disabled?: boolean;
+  variant?: "default" | "accent" | "danger";
 }) {
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
         <p className="text-sm font-medium text-stone-900">{label}</p>
         {description ? (
-          <p className="mt-0.5 text-xs leading-5 text-stone-500">{description}</p>
+          <p className="mt-0.5 text-xs leading-5" style={{ color: "var(--text-secondary, hsl(var(--muted-foreground)))" }}>{description}</p>
         ) : null}
       </div>
       <button
@@ -222,18 +224,15 @@ export function Toggle({
         aria-checked={checked}
         aria-label={label}
         disabled={disabled}
+        data-state={checked ? "checked" : "unchecked"}
         onClick={() => onChange(!checked)}
         className={cn(
-          "relative mt-0.5 h-11 w-[52px] shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
-          checked ? "bg-stone-900" : "bg-stone-300",
+          "settings-toggle-track relative mt-0.5 shrink-0 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+          variant === "accent" && "toggle-accent",
+          variant === "danger" && "toggle-danger",
         )}
       >
-        <span
-          className={cn(
-            "absolute top-1.5 h-8 w-8 rounded-full bg-white shadow-sm transition-transform",
-            checked ? "translate-x-[18px]" : "translate-x-1.5",
-          )}
-        />
+        <span className={cn("settings-toggle-thumb", checked && "is-checked")} />
       </button>
     </div>
   );

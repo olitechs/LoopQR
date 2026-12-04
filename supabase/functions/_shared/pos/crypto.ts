@@ -7,7 +7,8 @@
 // New ciphertext is written as v<version>:<iv>:<ciphertext>. Decryption looks
 // up the version in the keyring, so old credentials stay readable until they
 // are re-encrypted. If POS_ENCRYPTION_KEYS is absent, POS_ENCRYPTION_KEY and
-// then the service-role key are used as a single version-1 style key.
+// then the service-role key are used as a single version-1 style key. No
+// hard-coded fallback key is ever used.
 
 const encoder = new TextEncoder();
 
@@ -39,31 +40,26 @@ export function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function hmacSha256Hex(secret: string, message: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
+async function hmacKey(secret: string): Promise<CryptoKey> {
+  return await crypto.subtle.importKey(
     "raw",
     encoder.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
   );
+}
+
+export async function hmacSha256Hex(secret: string, message: string): Promise<string> {
+  const key = await hmacKey(secret);
   const digest = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
   return [...new Uint8Array(digest)]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
 
-export async function hmacSha256Base64(
-  secret: string,
-  message: string,
-): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
+export async function hmacSha256Base64(secret: string, message: string): Promise<string> {
+  const key = await hmacKey(secret);
   const digest = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
   return toBase64(new Uint8Array(digest));
 }
@@ -101,8 +97,12 @@ function keyring(): Keyring {
   if (keys.size === 0) {
     const fallback =
       Deno.env.get("POS_ENCRYPTION_KEY")?.trim() ||
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim() ||
-      "loopqr-pos-fallback";
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
+    if (!fallback) {
+      throw new Error(
+        "POS_ENCRYPTION_KEY is required when no service-role key is available.",
+      );
+    }
     keys.set(current, fallback);
     if (current !== 1) keys.set(1, fallback);
   }

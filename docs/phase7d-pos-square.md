@@ -47,7 +47,7 @@ Deno/CI + disposable-database tests.
   - POST `status|start|disconnect|set_location|rotate`. `start` returns signed `state` (`POS_OAUTH_STATE_SECRET`, 10-min exp, provider/business/user/redirect/nonce); callback verifies.
 - `pos-retry` (no JWT; owner/admin or cron).
 - `pos-reconcile` (no JWT; owner/admin or cron).
-- `pos-simulate` (authenticated owner; mock provider).
+- `pos-simulate` (verify_jwt=false at platform; **in-function** `getAuthUserId` + owner/admin check; mock provider).
 
 ### DB (`supabase/migrations/20261216000000_phase7d_pos_square.sql`, additive)
 Adds `pos_connections` health/currency/location/webhook/key/backfill columns; `pos_events` retry/`applied_at`/`processing_started_at`/provider/location; `visits.currency/location_id`; `pos_audit_log`, `pos_rate_limits`, `pos_backfill_runs` (+ RLS/grants/service-role); `apply_pos_event`, `fail_pos_event`, `consume_pos_rate_limit`, `dashboard_spend_overview_currency`. Requires Phase 7c first. Phase 7c `dashboard_spend_overview` remains; app falls back on `PGRST202/42883`. Phase 7c mock is preserved.
@@ -134,7 +134,7 @@ supabase functions deploy redeem-reward
 npx vercel --prod
 # or redeploy latest in Vercel dashboard. Confirm it serves a new bundle.
 ```
-Project `supabase/config.toml` already sets `verify_jwt=false` for `pos-webhook`, `pos-oauth`, `pos-retry`, `pos-reconcile`. `pos-simulate` keeps JWT + in-function owner check. `supabase db reset` for local. CI uses `supabase start` + `supabase db reset` + `supabase test db` on disposable local DB; integration uses `supabase status -o env`.
+Project `supabase/config.toml` already sets `verify_jwt=false` for `pos-webhook`, `pos-oauth`, `pos-retry`, `pos-reconcile`, and `pos-simulate`. `pos-simulate` still requires a Supabase user + owner/admin inside; `pos-oauth` POST actions still require a Supabase user + membership + owner/admin inside. `supabase db reset` for local. CI uses `supabase start` + `supabase db reset` + `supabase test db` on disposable local DB; integration uses `supabase status -o env`.
 
 ## Square OAuth + webhook flow
 1. Owner clicks **Connect Square**. `pos-oauth` `start` returns signed `state` + Square authorize URL. Redirect URI `<base>/functions/v1/pos-oauth`. PKCE not required (client secret). Square appends `?code&state`.
@@ -157,7 +157,7 @@ Per-event + per-visit currency; connection currency; per-location currency; `das
 ## Security
 - Service-role only writes `pos_*`, `visits`; browser safe-column `select`. RLS member-read audit/backfill; no policies on rate limits.
 - Credentials + `webhook_secret` + `external_webhook_id` + `credential_key_version` never returned to browser; never in audit/logs; service-role key not in browser.
-- Square secrets server-only `supabase secrets`. `POS_OAUTH_STATE_SECRET` required. HMAC constant-time. OAuth state expiry + provider + business + owner + redirect binding. Owner/admin checks; `pos-webhook` verifies provider signature instead of JWT; `pos-oauth` GET callback uses signed state; cron `POS_CRON_SECRET` constant-time.
+- Square secrets server-only `supabase secrets`. `POS_OAUTH_STATE_SECRET` required. HMAC constant-time. OAuth state expiry + provider + business + owner + redirect binding. Owner/admin checks; `pos-webhook` verifies provider signature instead of JWT; `pos-oauth` GET callback uses signed state; cron `POS_CRON_SECRET` constant-time. `pos-simulate` sets `verify_jwt=false` at the platform but still rejects unauthenticated/non-owner calls inside; `pos-webhook` verifies provider signature instead of JWT; `pos-oauth` POST actions still require a Supabase user + membership + owner/admin inside.
 - `safeSiteUrl` + redirect to `/dashboard/settings`. `Cache-Control: no-store`. No secrets in git/`.env`; `.env` gitignored. `supabase/config.toml` valid UTF-8 TOML; `vercel.json` UTF-8 no BOM. Two hard lines preserved: no hiding actions/tampering with oversight; never deny being AI.
 - Messaging mock/test mode; no new paid services; no real Square calls in tests.
 
