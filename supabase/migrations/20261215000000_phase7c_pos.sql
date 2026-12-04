@@ -245,4 +245,58 @@ revoke execute on function public.dashboard_spend_overview(uuid, timestamptz, ti
 grant execute on function public.dashboard_spend_overview(uuid, timestamptz, timestamptz)
   to authenticated;
 
+
+-- ---------------------------------------------------------------------------
+-- Atomic spend counters used by the POS event processor.
+-- These functions are callable only by service_role (Edge Functions).
+-- ---------------------------------------------------------------------------
+
+create or replace function public.record_pos_purchase(
+  p_customer_id uuid,
+  p_amount_cents bigint,
+  p_occurred_at timestamptz
+)
+returns void
+language sql
+security invoker
+set search_path = public, pg_temp
+as $
+  update public.customers
+  set
+    visit_count = visit_count + 1,
+    last_seen_at = now(),
+    last_visit_at = p_occurred_at,
+    lifetime_spend_cents = greatest(
+      0,
+      coalesce(lifetime_spend_cents, 0) + greatest(p_amount_cents, 0)
+    )
+  where id = p_customer_id;
+$;
+
+create or replace function public.adjust_customer_lifetime_spend(
+  p_customer_id uuid,
+  p_delta_cents bigint
+)
+returns void
+language sql
+security invoker
+set search_path = public, pg_temp
+as $
+  update public.customers
+  set lifetime_spend_cents = greatest(
+    0,
+    coalesce(lifetime_spend_cents, 0) + p_delta_cents
+  )
+  where id = p_customer_id;
+$;
+
+revoke all on function public.record_pos_purchase(uuid, bigint, timestamptz)
+  from public, anon, authenticated;
+revoke all on function public.adjust_customer_lifetime_spend(uuid, bigint)
+  from public, anon, authenticated;
+grant execute on function public.record_pos_purchase(uuid, bigint, timestamptz)
+  to service_role;
+grant execute on function public.adjust_customer_lifetime_spend(uuid, bigint)
+  to service_role;
+
 commit;
