@@ -31,6 +31,7 @@ const Assistant = lazy(() => import("@/pages/dashboard/Assistant"));
 const Referrals = lazy(() => import("@/pages/dashboard/Referrals"));
 
 const Platform = lazy(() => import("@/pages/Platform"));
+const GuestDashboard = lazy(() => import("@/pages/GuestDashboard"));
 const PlatformImpersonate = lazy(() => import("@/pages/PlatformImpersonate"));
 
 function RouteFallback() {
@@ -103,6 +104,7 @@ export default function App() {
                     <Route path="referrals" element={<DashboardElement><Referrals /></DashboardElement>} />
                   </Route>
                 </Route>
+                <Route path="/me/:token" element={<Suspense fallback={<RouteFallback />}><GuestDashboard /></Suspense>} />
                 <Route
                   path="/b/:slug"
                   element={

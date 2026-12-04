@@ -31,3 +31,6 @@ verify_jwt = false
 
 [functions.customer-facing-status]
 verify_jwt = false
+
+[functions.get-customer-dashboard]
+verify_jwt = false

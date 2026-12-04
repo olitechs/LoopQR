@@ -8,7 +8,7 @@ import {
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ChevronDown, Check, Link2, Loader2 } from "lucide-react";
+import { ChevronDown, Check, Link2, Loader2, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
@@ -227,6 +227,9 @@ export function ClaimRewardForm({
         honeypot: formValues.website ?? "",
       });
       setResult(registration);
+      if (registration.dashboardToken) {
+        sessionStorage.setItem("lq_dashboard_token", registration.dashboardToken);
+      }
       play("success");
     } catch (error) {
       if (error instanceof RegisterCustomerError) {
@@ -814,6 +817,17 @@ function SuccessState({
           )}
           {copied ? "Link copied" : "Save this link"}
         </Button>
+      ) : null}
+
+      {result.dashboardToken ? (
+        <a
+          href={`/me/${result.dashboardToken}`}
+          className="mt-3 flex items-center gap-1.5 text-sm font-medium"
+          style={{ color: brandColor }}
+        >
+          <span>View your loyalty card</span>
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </a>
       ) : null}
 
       <Button

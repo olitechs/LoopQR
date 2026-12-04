@@ -3,6 +3,7 @@ import bcrypt from "npm:bcryptjs@2.4.3";
 import { z } from "npm:zod@3.24.1";
 
 import { resolveSiteUrl } from "../_shared/review-tokens.ts";
+import { issueRewardFor } from "../_shared/issue-reward.ts";
 import {
   performRewardRedemption,
   type RedemptionReward,
@@ -37,6 +38,7 @@ const bodySchema = z.object({
 type RewardStatus = "active" | "redeemed" | "expired";
 
 type RewardRow = RedemptionReward & {
+  template_id: string | null;
   customers: { first_name: string } | { first_name: string }[] | null;
   reward_templates:
     | { title: string }
@@ -211,7 +213,7 @@ Deno.serve(async (req) => {
   const { data: reward, error: rewardError } = await admin
     .from("rewards")
     .select(
-      "id, code, status, expires_at, redeemed_at, customer_id, customers(first_name), reward_templates(title)",
+      "id, code, status, expires_at, redeemed_at, customer_id, template_id, customers(first_name), reward_templates(title)",
     )
     .eq("code", input.code)
     .eq("business_id", business.id)
@@ -297,6 +299,58 @@ Deno.serve(async (req) => {
       );
     }
     return json({ error: "server_error" }, 500);
+  }
+
+  // Phase 5: auto-issue a milestone reward when a stamp-card cycle completes.
+  // Runs only after atomic redeem + visit_count increment succeed. Best-effort.
+  try {
+    const { data: updatedCustomer } = await admin
+      .from("customers")
+      .select("visit_count, business_id")
+      .eq("id", reward.customer_id)
+      .maybeSingle<{ visit_count: number; business_id: string }>();
+
+    if (updatedCustomer) {
+      const { data: template } = await admin
+        .from("reward_templates")
+        .select("id, visits_required, milestone_title, milestone_description")
+        .eq("id", reward.template_id ?? "")
+        .eq("active", true)
+        .maybeSingle<{ id: string; visits_required: number | null; milestone_title: string | null; milestone_description: string | null }>();
+
+      let milestoneTemplate = template ?? null;
+      if (!milestoneTemplate) {
+        const { data: fallback } = await admin
+          .from("reward_templates")
+          .select("id, visits_required, milestone_title, milestone_description")
+          .eq("business_id", updatedCustomer.business_id)
+          .eq("active", true)
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle<{ id: string; visits_required: number | null; milestone_title: string | null; milestone_description: string | null }>();
+        milestoneTemplate = fallback ?? null;
+      }
+
+      const visitsRequired = milestoneTemplate?.visits_required ?? null;
+      if (
+        milestoneTemplate &&
+        visitsRequired != null &&
+        visitsRequired > 0 &&
+        updatedCustomer.visit_count > 0 &&
+        updatedCustomer.visit_count % visitsRequired === 0
+      ) {
+        await issueRewardFor(
+          admin,
+          updatedCustomer.business_id,
+          reward.customer_id,
+          milestoneTemplate.id,
+          customerFirstName,
+        );
+      }
+    }
+  } catch (error) {
+    // Milestone issuance must never block redemption.
+    console.error("Milestone reward issuance failed:", error instanceof Error ? error.message : error);
   }
 
   return json({

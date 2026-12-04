@@ -3,6 +3,7 @@ import { parsePhoneNumberFromString } from "npm:libphonenumber-js@1.11.17";
 import { z } from "npm:zod@3.24.1";
 import { createReferralOnSignup } from "../_shared/referrals.ts";
 import { assertEntitlement } from "../_shared/entitlements.ts";
+import { generateDashboardToken } from "../_shared/dashboardToken.ts";
 
 
 const corsHeaders = {
@@ -456,14 +457,33 @@ Deno.serve(async (req) => {
     }
   }
 
+  async function persistDashboardToken(customerId: string): Promise<string> {
+    const { token, expiresAt } = generateDashboardToken(customerId);
+    const { error } = await admin
+      .from("customers")
+      .update({
+        dashboard_token: token,
+        dashboard_token_expires_at: expiresAt.toISOString(),
+      })
+      .eq("id", customerId);
+    if (error) throw new Error(error.message);
+    return token;
+  }
+
   async function handleReturningCustomer(
     customer: CustomerRow,
   ): Promise<Response> {
     try {
       await updateReturningCustomer(customer);
       await linkRecentScans(customer.id);
+      const dashboardToken = await persistDashboardToken(customer.id);
       const rewardCode = await findReturningRewardCode(customer.id);
-      return json({ status: "returning", reward_code: rewardCode });
+      return json({
+        status: "returning",
+        reward_code: rewardCode,
+        dashboardToken,
+        dashboard_token: dashboardToken,
+      });
     } catch (error) {
       console.error("Returning customer update failed:", error);
       return json({ error: "server_error" }, 500);
@@ -520,6 +540,7 @@ Deno.serve(async (req) => {
 
   if (!insertError && insertedCustomer) {
     await linkRecentScans(insertedCustomer.id);
+    const dashboardToken = await persistDashboardToken(insertedCustomer.id);
 
     let rewardCode: string | null = null;
     if (template) {
@@ -601,7 +622,12 @@ Deno.serve(async (req) => {
       console.error("Referral creation failed:", refError instanceof Error ? refError.message : refError);
     }
 
-    return json({ status: "new", reward_code: rewardCode });
+    return json({
+      status: "new",
+      reward_code: rewardCode,
+      dashboardToken,
+      dashboard_token: dashboardToken,
+    });
   }
 
   // Two simultaneous first-time submissions can race past the lookup.

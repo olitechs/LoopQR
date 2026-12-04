@@ -18,6 +18,7 @@ export type RegisterCustomerStatus = "new" | "returning";
 export interface RegisterCustomerResult {
   status: RegisterCustomerStatus;
   rewardCode: string | null;
+  dashboardToken: string | null;
 }
 
 export type RegisterCustomerErrorCode =
@@ -46,6 +47,8 @@ export async function registerCustomer(
   const { data, error } = await supabase.functions.invoke<{
     status?: RegisterCustomerStatus;
     reward_code?: string | null;
+    dashboardToken?: string | null;
+    dashboard_token?: string | null;
   }>("register-customer", {
     body: input,
   });
@@ -81,5 +84,11 @@ export async function registerCustomer(
     status: data.status,
     rewardCode:
       typeof data.reward_code === "string" ? data.reward_code : null,
+    dashboardToken:
+      typeof data.dashboardToken === "string"
+        ? data.dashboardToken
+        : typeof data.dashboard_token === "string"
+          ? data.dashboard_token
+          : null,
   };
 }
