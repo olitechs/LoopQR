@@ -72,7 +72,7 @@ async function loadConnection(
     .from("pos_connections")
     .select("*")
     .eq("id", connectionId)
-    .maybeSingle<PosConnection>();
+    .maybeSingle();
   if (error) {
     console.error("POS connection read failed:", error.message);
     return null;
@@ -169,7 +169,7 @@ async function claimEvent(db: DB, eventId: string): Promise<PosEventRow | null> 
     .from("pos_events")
     .select("*")
     .eq("id", eventId)
-    .maybeSingle<PosEventRow>();
+    .maybeSingle();
   if (error || !existing) return null;
 
   // Never reprocess an already-applied event.
@@ -198,7 +198,7 @@ async function claimEvent(db: DB, eventId: string): Promise<PosEventRow | null> 
     .is("applied_at", null)
     .in("status", ["pending", "failed", "processing"])
     .select("*")
-    .maybeSingle<PosEventRow>();
+    .maybeSingle();
   if (claimError) {
     console.error("POS event claim failed:", claimError.message);
     return null;
@@ -345,7 +345,7 @@ async function redeemMatchedReward(
     .from("rewards")
     .select("id, code, status, expires_at, redeemed_at, customer_id")
     .eq("id", input.rewardId)
-    .maybeSingle<RewardRow>();
+    .maybeSingle();
   if (error) return { note: `reward_lookup_${error.code ?? "failed"}`, redeemed: false };
   if (!reward) return { note: "reward_not_found", redeemed: false };
   if (reward.customer_id !== input.customerId) {
