@@ -68,7 +68,7 @@ async function findUserByEmail(
       throw new Error(error.message);
     }
     const match = data.users.find(
-      (user) => user.email?.toLowerCase() === target,
+      (user: User) => user.email?.toLowerCase() === target,
     );
     if (match) {
       return match;
