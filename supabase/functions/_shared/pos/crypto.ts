@@ -46,10 +46,14 @@ export async function hmacSha256Hex(secret: string, message: string): Promise<st
 }
 
 async function encryptionKey(): Promise<CryptoKey> {
+  // Prefer a dedicated key. The Supabase service-role key is a safe
+  // server-only fallback for this mock-only phase; never use a hard-coded key.
   const secret =
     Deno.env.get("POS_ENCRYPTION_KEY")?.trim() ||
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim() ||
-    "loopqr-pos-fallback";
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
+  if (!secret) {
+    throw new Error("POS_ENCRYPTION_KEY is required when no service-role key is available.");
+  }
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(secret));
   return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, [
     "encrypt",
