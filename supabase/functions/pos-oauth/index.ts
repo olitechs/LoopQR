@@ -131,7 +131,7 @@ async function loadConnection(
     .select("*")
     .eq("business_id", businessId)
     .eq("provider", provider)
-    .maybeSingle<PosConnection>();
+    .maybeSingle();
   return data ?? null;
 }
 
