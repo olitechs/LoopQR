@@ -133,7 +133,7 @@ async function insertEvent(
       status: "pending",
     })
     .select("id")
-    .maybeSingle<{ id: string }>();
+    .maybeSingle();
 
   if (error) {
     if (error.code === "23505") return null;
@@ -193,7 +193,7 @@ async function reconcileConnection(
       until,
     })
     .select("id")
-    .maybeSingle<{ id: string }>();
+    .maybeSingle();
   if (runError) throw new Error(`backfill_run_insert_failed: ${runError.message}`);
 
   try {

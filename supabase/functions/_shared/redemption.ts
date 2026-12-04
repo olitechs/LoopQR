@@ -137,7 +137,7 @@ export async function queueReviewRequests(
         delay_value: number;
         delay_unit: string;
       }) => {
-        const templateBody = templatesByChannel.get(automation.channel);
+        const templateBody = templatesByChannel.get(automation.channel) as string | undefined;
         const toAddress =
           automation.channel === "sms"
             ? input.customer!.phone
@@ -305,7 +305,7 @@ export async function performRewardRedemption(
     .eq("status", "active")
     .gt("expires_at", now)
     .select("id, redeemed_at")
-    .maybeSingle<{ id: string; redeemed_at: string }>();
+    .maybeSingle();
 
   if (updateError) {
     console.error("Reward redemption failed:", updateError.message);
@@ -318,11 +318,7 @@ export async function performRewardRedemption(
       .from("rewards")
       .select("status, redeemed_at, expires_at")
       .eq("id", reward.id)
-      .maybeSingle<{
-        status: RewardStatus;
-        redeemed_at: string | null;
-        expires_at: string;
-      }>();
+      .maybeSingle();
 
     if (current?.status === "redeemed") {
       return {
@@ -345,11 +341,7 @@ export async function performRewardRedemption(
     .from("customers")
     .select("visit_count, phone, email")
     .eq("id", reward.customer_id)
-    .maybeSingle<{
-      visit_count: number;
-      phone: string;
-      email: string | null;
-    }>();
+    .maybeSingle();
 
   if (customerReadError) {
     console.error("Customer visit read failed:", customerReadError.message);

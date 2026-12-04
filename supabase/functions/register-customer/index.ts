@@ -276,7 +276,7 @@ Deno.serve(async (req) => {
 
   const { data: business, error: businessError } = await admin
     .from("businesses")
-    .select("id, name")
+    .select("id, name, slug")
     .eq("slug", input.business_slug)
     .maybeSingle();
 
@@ -292,6 +292,9 @@ Deno.serve(async (req) => {
     );
   }
 
+  // Capture narrowed primitive fields for use in nested async helpers.
+  const businessId = business.id;
+  const businessSlug = business.slug;
   let sourceQrId: string | null = null;
   if (input.qr_code) {
     const { data: qrCode, error: qrError } = await admin
@@ -358,7 +361,7 @@ Deno.serve(async (req) => {
       const { data, error } = await admin
         .from("rewards")
         .insert({
-          business_id: business.id,
+          business_id: businessId,
           customer_id: customerId,
           template_id: activeTemplate.id,
           code: generateRewardCode(firstName),
@@ -442,7 +445,7 @@ Deno.serve(async (req) => {
     const { error } = await admin
       .from("scans")
       .update({ customer_id: customerId })
-      .eq("business_id", business.id)
+      .eq("business_id", businessId)
       .eq("qr_code_id", sourceQrId)
       .is("customer_id", null)
       .gte("created_at", since);
@@ -530,7 +533,7 @@ Deno.serve(async (req) => {
         console.error("Welcome reward issuance failed:", error);
       }
     } else {
-      console.error("No active reward template for business", business.slug);
+      console.error("No active reward template for business", businessSlug);
     }
 
     // Queue welcome messages for the internal test-mode sender. No provider
