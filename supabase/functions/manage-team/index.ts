@@ -8,6 +8,10 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+// Keep the service-role client structurally compatible with this helper.
+// deno-lint-ignore no-explicit-any
+type AdminClient = any;
+
 const bodySchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("list"),
@@ -37,7 +41,7 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-async function requireUser(req: Request, admin: ReturnType<typeof createClient>) {
+async function requireUser(req: Request, admin: AdminClient) {
   const header = req.headers.get("Authorization") ?? "";
   const token = header.replace(/^Bearer\s+/i, "");
   if (!token) {
@@ -51,7 +55,7 @@ async function requireUser(req: Request, admin: ReturnType<typeof createClient>)
 }
 
 async function findUserByEmail(
-  admin: ReturnType<typeof createClient>,
+  admin: AdminClient,
   email: string,
 ): Promise<User | null> {
   const target = email.trim().toLowerCase();
