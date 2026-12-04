@@ -3,6 +3,7 @@ import { supabase, supabaseConfigError } from "@/lib/supabase";
 export interface RegisterCustomerInput {
   business_slug: string;
   qr_code: string | null;
+  ref?: string | null;
   first_name: string;
   phone: string;
   email: string | null;

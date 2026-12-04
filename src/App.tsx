@@ -32,6 +32,7 @@ const Reviews = lazy(() => import("@/pages/dashboard/Reviews"));
 const QrCodes = lazy(() => import("@/pages/dashboard/QrCodes"));
 const DashboardSettings = lazy(() => import("@/pages/dashboard/Settings"));
 const Assistant = lazy(() => import("@/pages/dashboard/Assistant"));
+const Referrals = lazy(() => import("@/pages/dashboard/Referrals"));
 
 function RouteFallback() {
   return (
@@ -97,6 +98,7 @@ export default function App() {
                     <Route path="qr-codes" element={<DashboardElement><QrCodes /></DashboardElement>} />
                     <Route path="settings" element={<DashboardElement><DashboardSettings /></DashboardElement>} />
                     <Route path="assistant" element={<DashboardElement><Assistant /></DashboardElement>} />
+                    <Route path="referrals" element={<DashboardElement><Referrals /></DashboardElement>} />
                   </Route>
                 </Route>
                 <Route

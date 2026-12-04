@@ -25,6 +25,7 @@ interface ClaimRewardModalProps {
   businessSlug: string;
   brandColor: string;
   qrCode: string | null;
+  referralRef?: string | null;
 }
 
 const CloseButton = forwardRef<
@@ -54,6 +55,7 @@ export function ClaimRewardModal({
   businessSlug,
   brandColor,
   qrCode,
+  referralRef,
 }: ClaimRewardModalProps) {
   const isMobile = useMediaQuery("(max-width: 639px)");
 
@@ -63,6 +65,7 @@ export function ClaimRewardModal({
       businessSlug={businessSlug}
       brandColor={brandColor}
       qrCode={qrCode}
+      referralRef={referralRef ?? null}
       onClose={() => onOpenChange(false)}
     />
   );

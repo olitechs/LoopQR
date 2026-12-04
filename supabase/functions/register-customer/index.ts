@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.47.10";
 import { parsePhoneNumberFromString } from "npm:libphonenumber-js@1.11.17";
 import { z } from "npm:zod@3.24.1";
+import { createReferralOnSignup } from "../_shared/referrals.ts";
 
 
 const corsHeaders = {
@@ -47,7 +48,8 @@ const bodySchema = z
     consent: z.boolean().refine((value) => value === true, {
       message: "Please agree to continue.",
     }),
-    honeypot: z.string().max(2000).optional().default(""),
+    ref: z.string().trim().max(16).optional(),
+  honeypot: z.string().max(2000).optional().default(""),
     website: z.string().max(2000).optional().default(""),
   })
   .superRefine((data, ctx) => {
@@ -572,6 +574,23 @@ Deno.serve(async (req) => {
         }
       }
     }
+    // --- referral attribution (genuinely new customer only) ---
+    try {
+      await createReferralOnSignup({
+        db: admin,
+        businessId: business.id,
+        ref: input.ref ?? null,
+        newCustomerId: insertedCustomer.id,
+        newCustomerPhone: phone.number,
+        newCustomerEmail: email,
+        ipHash,
+        deviceKey: null,
+      });
+    } catch (refError) {
+      // referral must never block reward registration
+      console.error("Referral creation failed:", refError instanceof Error ? refError.message : refError);
+    }
+
     return json({ status: "new", reward_code: rewardCode });
   }
 

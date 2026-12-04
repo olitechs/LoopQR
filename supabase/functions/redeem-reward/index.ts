@@ -249,6 +249,25 @@ Deno.serve(async (req) => {
   const rewardTitle = template?.title ?? "Reward";
 
   let status = reward.status;
+  // --- referral qualification (friend's first redemption) ---
+  try {
+    const { data: settings } = await admin.from("referral_settings").select("trigger, enabled").eq("business_id", business.id).maybeSingle();
+    if (settings?.enabled && (settings.trigger ?? "friend_first_redemption") === "friend_first_redemption") {
+      const { data: friend } = await admin.from("customers").select("id, referred_by_customer_id").eq("id", reward.customer_id).maybeSingle();
+      if (friend?.referred_by_customer_id) {
+        await qualifyReferral({
+          db: admin,
+          businessId: business.id,
+          friendId: reward.customer_id,
+          issueReward: (bId, cId, tId, name) => issueRewardFor(admin, bId, cId, tId, name),
+          firstNameFor: async (id) => { const { data } = await admin.from("customers").select("first_name").eq("id", id).maybeSingle(); return data?.first_name ?? ""; },
+        });
+      }
+    }
+  } catch (refErr) {
+    console.error("Referral qualification failed:", refErr instanceof Error ? refErr.message : refErr);
+  }
+
   let redeemedAt = reward.redeemed_at;
 
   if (status === "active" && Date.parse(reward.expires_at) <= Date.now()) {

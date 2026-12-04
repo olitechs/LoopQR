@@ -26,6 +26,7 @@ const TABS = [
   { to: "/dashboard/qr-codes", label: "QR codes", icon: QrCode },
   { to: "/dashboard/settings", label: "Settings", icon: Settings },
   { to: "/dashboard/assistant", label: "Assistant", icon: Sparkles },
+  { to: "/dashboard/referrals", label: "Referrals", icon: Gift },
 ];
 
 function LoadingScreen() {

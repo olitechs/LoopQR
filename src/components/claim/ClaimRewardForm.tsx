@@ -142,6 +142,7 @@ interface ClaimRewardFormProps {
   businessSlug: string;
   brandColor: string;
   qrCode: string | null;
+  referralRef?: string | null;
   onClose: () => void;
 }
 
@@ -150,6 +151,7 @@ export function ClaimRewardForm({
   businessSlug,
   brandColor,
   qrCode,
+  referralRef,
   onClose,
 }: ClaimRewardFormProps) {
   const color = normalizeHexColor(brandColor);
@@ -211,6 +213,7 @@ export function ClaimRewardForm({
       const registration = await registerCustomer({
         business_slug: businessSlug,
         qr_code: qrCode,
+        ref: referralRef ?? null,
         first_name: formValues.firstName.trim(),
         phone,
         email: formValues.email.trim() || null,

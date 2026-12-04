@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { normalizeHexColor, withAlpha } from "@/lib/color";
 import { getBusinessBySlug, getQrCodeForBusiness } from "@/lib/queries";
 import { logScan } from "@/lib/scans";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import type { Business } from "@/lib/types";
 
 type LoadState =
@@ -29,14 +29,73 @@ const ClaimRewardModal = lazy(() =>
   })),
 );
 
+function readStoredRef(slug: string): string | null {
+  if (!slug) return null;
+  const key = `loopqr_ref:${slug}`;
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("ref")?.trim();
+    if (fromUrl) return fromUrl;
+    return window.sessionStorage.getItem(key)?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 export default function CustomerLanding() {
   const { slug } = useParams<{ slug: string }>();
   const [searchParams] = useSearchParams();
   const qrCode = searchParams.get("q")?.trim() ?? "";
+  const refParam = searchParams.get("ref")?.trim() ?? "";
+  const [referrerName, setReferrerName] = useState<string | null>(null);
+  const [referralValid, setReferralValid] = useState(false);
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [claimMounted, setClaimMounted] = useState(false);
   const [claimOpen, setClaimOpen] = useState(false);
   const lastScanKey = useRef<string | null>(null);
+
+  // referral: store ?ref, validate, expose referrer first name only
+  useEffect(() => {
+    const slugStr = slug ?? "";
+    const key = `loopqr_ref:${slugStr}`;
+    let code = refParam;
+    try {
+      if (code) {
+        window.sessionStorage.setItem(key, code);
+      } else {
+        code = window.sessionStorage.getItem(key) ?? "";
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (!code || !isSupabaseConfigured || !slugStr || !supabase) {
+      setReferralValid(false);
+      setReferrerName(null);
+      return;
+    }
+    let cancelled = false;
+    void supabase.functions
+      .invoke("referral-info", { body: { business_slug: slugStr, ref: code } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const info = data as { valid?: boolean; referrer_first_name?: string } | null;
+        if (info?.valid) {
+          setReferralValid(true);
+          setReferrerName(info.referrer_first_name ?? "A friend");
+        } else {
+          setReferralValid(false);
+          setReferrerName(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setReferralValid(false);
+          setReferrerName(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, refParam]);
 
   useEffect(() => {
     let cancelled = false;
@@ -192,9 +251,10 @@ export default function CustomerLanding() {
             {headline}
           </h1>
 
-          <p className="mt-3 text-[15px] leading-6 text-stone-500">
-            Join in 10 seconds and claim your gift.
-          </p>
+          <p className="mt-3 text-[15px] leading-6 text-stone-500">Join in 10 seconds and claim your gift.</p>
+          {referralValid && referrerName ? (
+            <p className="mt-2 rounded-control bg-stone-50 px-3 py-2 text-sm font-medium text-stone-700" aria-live="polite">{referrerName} invited you</p>
+          ) : null}
 
           <Button
             type="button"
@@ -240,6 +300,7 @@ export default function CustomerLanding() {
             businessSlug={business.slug}
             brandColor={brandColor}
             qrCode={qrCode || null}
+            referralRef={referralValid ? readStoredRef(slug ?? "") : null}
           />
         </Suspense>
       ) : null}
