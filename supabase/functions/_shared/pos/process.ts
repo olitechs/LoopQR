@@ -92,26 +92,6 @@ async function findReward(
   return data ?? null;
 }
 
-async function adjustLifetimeSpend(
-  db: DB,
-  customerId: string,
-  deltaCents: number,
-): Promise<void> {
-  const { data } = await db
-    .from("customers")
-    .select("lifetime_spend_cents")
-    .eq("id", customerId)
-    .maybeSingle<{ lifetime_spend_cents: number | null }>();
-  const current = Number(data?.lifetime_spend_cents ?? 0);
-  const next = Math.max(0, current + deltaCents);
-  const { error } = await db
-    .from("customers")
-    .update({ lifetime_spend_cents: next })
-    .eq("id", customerId);
-  if (error) {
-    throw new Error(`lifetime_spend_update_failed: ${error.message}`);
-  }
-}
 
 async function insertVisit(
   db: DB,
@@ -224,7 +204,11 @@ export async function processPosEvent(
           occurred_at: occurredAt,
           pos_event_id: claimed.id,
         });
-        await adjustLifetimeSpend(db, customer.id, -Math.abs(claimed.total_cents));
+        const { error: spendError } = await db.rpc("adjust_customer_lifetime_spend", {
+          p_customer_id: customer.id,
+          p_delta_cents: -Math.abs(claimed.total_cents),
+        });
+        if (spendError) throw new Error(`lifetime_spend_update_failed: ${spendError.message}`);
       }
     } else {
       if (!customer) {
@@ -238,27 +222,11 @@ export async function processPosEvent(
           pos_event_id: claimed.id,
         });
 
-        const { data: customerRow } = await db
-          .from("customers")
-          .select("visit_count, lifetime_spend_cents")
-          .eq("id", customer.id)
-          .maybeSingle<{
-            visit_count: number | null;
-            lifetime_spend_cents: number | null;
-          }>();
-
-        const { error: customerError } = await db
-          .from("customers")
-          .update({
-            visit_count: (customerRow?.visit_count ?? 1) + 1,
-            last_seen_at: new Date().toISOString(),
-            last_visit_at: occurredAt,
-            lifetime_spend_cents:
-              Number(customerRow?.lifetime_spend_cents ?? 0) +
-              Math.abs(claimed.total_cents),
-          })
-          .eq("id", customer.id);
-
+        const { error: customerError } = await db.rpc("record_pos_purchase", {
+          p_customer_id: customer.id,
+          p_amount_cents: Math.abs(claimed.total_cents),
+          p_occurred_at: occurredAt,
+        });
         if (customerError) {
           throw new Error(`customer_update_failed: ${customerError.message}`);
         }
