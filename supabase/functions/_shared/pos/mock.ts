@@ -21,6 +21,17 @@ const PROVIDER: PosProvider = {
       externalAccountId: `mock_${business.id}`,
       credentials: { provider: "mock", connected_at: new Date().toISOString() },
       webhookSecret: randomHex(32),
+      currency: "USD",
+      locationId: "mock_main",
+      locations: [
+        {
+          id: "mock_main",
+          name: "Main location",
+          currency: "USD",
+          timezone: "UTC",
+          status: "ACTIVE",
+        },
+      ],
     };
   },
   async disconnect(): Promise<void> {
@@ -72,6 +83,8 @@ const PROVIDER: PosProvider = {
       customer_email: typeof value.customer_email === "string" ? value.customer_email : undefined,
       reward_code: typeof value.reward_code === "string" ? value.reward_code.toUpperCase() : undefined,
       location_id: typeof value.location_id === "string" ? value.location_id : undefined,
+      provider_event_type:
+        typeof value.provider_event_type === "string" ? value.provider_event_type : "mock.simulated",
       items,
     };
   },

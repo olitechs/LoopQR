@@ -54,6 +54,10 @@ export interface PosProvider {
   id: PosProviderId;
   label: string;
   description?: string;
+  /** True when the provider can start a real OAuth connection. */
+  supportsOAuth?: boolean;
+  /** True when the provider is live (not "Coming soon"). */
+  available?: boolean;
   connect(business: PosBusiness, params: Record<string, unknown>): Promise<ConnectionResult>;
   disconnect(connection: PosConnection): Promise<void>;
   verifyWebhook(request: PosWebhookRequest): Promise<boolean>;
@@ -145,9 +149,29 @@ function comingSoon(id: PosProviderId, label: string, description: string): PosP
   };
 }
 
+const squareProvider: PosProvider = {
+  id: "square",
+  label: "Square",
+  description: "Connect Square with OAuth to sync payments, refunds, customers, and locations.",
+  supportsOAuth: true,
+  available: true,
+  async connect() {
+    throw new Error("Square connections are created server-side with OAuth.");
+  },
+  async disconnect() {
+    // Server-side via the pos-oauth Edge Function.
+  },
+  async verifyWebhook() {
+    return false;
+  },
+  parseEvent() {
+    return null;
+  },
+};
+
 const PROVIDERS: Record<PosProviderId, PosProvider> = {
   mock: mockProvider,
-  square: comingSoon("square", "Square", "Orders and refunds sync automatically."),
+  square: squareProvider,
   toast: comingSoon("toast", "Toast", "Restaurant checks log visits and spend."),
   shopify: comingSoon("shopify", "Shopify", "Online orders count toward loyalty."),
   lightspeed: comingSoon("lightspeed", "Lightspeed", "Retail sales update customer spend."),
@@ -163,9 +187,13 @@ export function listPosProviders(): PosProvider[] {
 
 // Derived from the registry: adding a provider only needs a class + entry.
 export const FUTURE_POS_PROVIDERS = listPosProviders()
-  .filter((provider) => provider.id !== "mock")
+  .filter((provider) => provider.id !== "mock" && !provider.available)
   .map((provider) => ({
     id: provider.id,
     label: provider.label,
     description: provider.description ?? "More partners arrive over time.",
   }));
+
+export const AVAILABLE_POS_PROVIDERS = listPosProviders().filter(
+  (provider) => provider.available,
+);

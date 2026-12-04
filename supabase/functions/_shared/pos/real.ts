@@ -1,6 +1,6 @@
-// Real POS providers are intentionally stubs in Phase 7c. Each one already
-// satisfies the interface, so adding a real integration only touches this file
-// plus its registry entry. No dashboard changes are required.
+// Remaining real POS providers are intentionally stubs in Phase 7d. Square is
+// live in ./square.ts. Each stub already satisfies the interface, so adding a
+// real integration only touches its own file plus the registry entry.
 
 import type {
   ConnectionResult,
@@ -16,9 +16,9 @@ function comingSoon(id: PosProviderId, label: string, oauthNote: string): PosPro
     id,
     label,
     description: oauthNote,
+    supportsOAuth: false,
     async connect(): Promise<ConnectionResult> {
       // TODO: implement OAuth / API-key exchange here.
-      // oauthNote explains the provider-specific entry point.
       throw new Error(`POS provider "${id}" is not implemented yet. ${oauthNote}`);
     },
     async disconnect(): Promise<void> {
@@ -38,12 +38,6 @@ function comingSoon(id: PosProviderId, label: string, oauthNote: string): PosPro
   };
 }
 
-export const squareProvider = comingSoon(
-  "square",
-  "Square",
-  "Use Square OAuth: exchange the authorization code for an access token, then subscribe to order/payment webhooks.",
-);
-
 export const toastProvider = comingSoon(
   "toast",
   "Toast",
@@ -61,3 +55,5 @@ export const lightspeedProvider = comingSoon(
   "Lightspeed",
   "Use Lightspeed OAuth for the account and subscribe to sale/refund webhooks.",
 );
+
+export { squareProvider } from "./square.ts";

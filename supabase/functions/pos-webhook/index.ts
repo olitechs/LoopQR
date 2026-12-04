@@ -4,17 +4,25 @@
 //   /functions/v1/pos-webhook/<connection_id>
 //   /functions/v1/pos-webhook?connection_id=<connection_id>
 //
-// The request is verified by the provider, stored idempotently, acknowledged
-// with 200 quickly, then processed asynchronously.
+// The request is verified by the provider, rate limited, stored idempotently,
+// acknowledged with 200 quickly, then processed asynchronously. Providers such
+// as Square retry non-2xx responses, so irrelevant-but-valid events are
+// acknowledged with 200 and ignored.
 
-import { createServiceRoleClient } from "../_shared/service-role.ts";
-import { getPosProvider } from "../_shared/pos/registry.ts";
+import { recordPosAudit } from "../_shared/pos/audit.ts";
 import { processPosEvent } from "../_shared/pos/process.ts";
+import {
+  consumePosRateLimit,
+  hashRateLimitKey,
+} from "../_shared/pos/rate-limit.ts";
+import { getPosProvider } from "../_shared/pos/registry.ts";
 import type { PosConnection } from "../_shared/pos/types.ts";
+import { createServiceRoleClient } from "../_shared/service-role.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type, x-loopqr-signature, x-pos-signature",
+  "Access-Control-Allow-Headers":
+    "content-type, x-loopqr-signature, x-pos-signature, x-square-hmacsha256-signature",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -35,6 +43,11 @@ function connectionIdFromRequest(req: Request): string {
   const parts = url.pathname.split("/").filter(Boolean);
   const last = parts[parts.length - 1] ?? "";
   return UUID.test(last) ? last : "";
+}
+
+function callerFingerprint(req: Request): string {
+  const forwarded = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim();
+  return forwarded || req.headers.get("cf-connecting-ip") || "unknown";
 }
 
 function waitUntil(promise: Promise<unknown>): void {
@@ -68,6 +81,29 @@ Deno.serve(async (req) => {
   }
 
   const db = createServiceRoleClient();
+
+  // Per-connection and per-caller abuse limits. The limiter fails open if the
+  // Phase 7d migration has not been applied yet.
+  const connectionLimit = await consumePosRateLimit(db, {
+    scope: "pos_webhook_connection",
+    key: connectionId,
+    limit: 600,
+    windowSeconds: 60,
+  });
+  if (!connectionLimit.allowed) {
+    return json({ error: "rate_limited" }, 429);
+  }
+  const callerHash = await hashRateLimitKey(callerFingerprint(req));
+  const callerLimit = await consumePosRateLimit(db, {
+    scope: "pos_webhook_caller",
+    key: callerHash,
+    limit: 240,
+    windowSeconds: 60,
+  });
+  if (!callerLimit.allowed) {
+    return json({ error: "rate_limited" }, 429);
+  }
+
   const { data: connection, error: connectionError } = await db
     .from("pos_connections")
     .select("*")
@@ -81,7 +117,7 @@ Deno.serve(async (req) => {
   if (!connection) {
     return json({ error: "connection_not_found" }, 404);
   }
-  if (connection.status !== "active") {
+  if (connection.status === "disconnected") {
     return json({ error: "connection_disabled" }, 410);
   }
 
@@ -94,11 +130,20 @@ Deno.serve(async (req) => {
   const verified = await provider.verifyWebhook({
     rawBody,
     headers: req.headers,
+    url: req.url,
     connection,
   });
   if (!verified) {
     // Never log the body: it can contain customer phone/email.
     console.warn("Rejected POS webhook signature", { connectionId });
+    await recordPosAudit(db, {
+      businessId: connection.business_id,
+      connectionId: connection.id,
+      provider: connection.provider,
+      action: "webhook_signature_rejected",
+      actorType: "webhook",
+      detail: { caller_hash: callerHash.slice(0, 16) },
+    });
     return json({ error: "invalid_signature" }, 401);
   }
 
@@ -111,7 +156,22 @@ Deno.serve(async (req) => {
 
   const event = provider.parseEvent(payload, connection);
   if (!event) {
-    return json({ error: "invalid_event" }, 400);
+    // Valid signature, but not a completed purchase/refund (for example an
+    // APPROVED payment). Acknowledge so the provider stops retrying.
+    await recordPosAudit(db, {
+      businessId: connection.business_id,
+      connectionId: connection.id,
+      provider: connection.provider,
+      action: "webhook_event_ignored",
+      actorType: "webhook",
+      detail: {
+        provider_event_type:
+          payload && typeof payload === "object"
+            ? String((payload as { type?: unknown }).type ?? "unknown").slice(0, 80)
+            : "unknown",
+      },
+    });
+    return json({ ok: true, ignored: true });
   }
 
   const { data: stored, error: insertError } = await db
@@ -123,6 +183,8 @@ Deno.serve(async (req) => {
       type: event.type,
       total_cents: event.total_cents,
       currency: event.currency,
+      location_id: event.location_id ?? connection.location_id ?? null,
+      provider_event_type: event.provider_event_type ?? null,
       raw: event,
       status: "pending",
     })
@@ -138,7 +200,9 @@ Deno.serve(async (req) => {
   }
 
   if (stored) {
-    waitUntil(processPosEvent(db, stored.id, { siteUrl: Deno.env.get("SITE_URL") ?? "" }));
+    waitUntil(
+      processPosEvent(db, stored.id, { siteUrl: Deno.env.get("SITE_URL") ?? "" }),
+    );
   }
 
   // Always acknowledge as soon as the event is safely stored.

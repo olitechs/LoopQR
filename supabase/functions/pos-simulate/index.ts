@@ -12,9 +12,11 @@ import { z } from "npm:zod@3.24.1";
 
 import { createServiceRoleClient } from "../_shared/service-role.ts";
 import { getAuthUserId } from "../_shared/member-auth.ts";
+import { recordPosAudit } from "../_shared/pos/audit.ts";
+import { currentKeyVersion, encryptSecret } from "../_shared/pos/crypto.ts";
+import { isOwnerOrAdmin } from "../_shared/pos/owner.ts";
 import { mockPosProvider } from "../_shared/pos/registry.ts";
 import { processPosEvent } from "../_shared/pos/process.ts";
-import { encryptSecret } from "../_shared/pos/crypto.ts";
 import type { NormalizedPosEvent } from "../_shared/pos/types.ts";
 
 const CORS_HEADERS = {
@@ -24,7 +26,7 @@ const CORS_HEADERS = {
 };
 
 const bodySchema = z.object({
-  action: z.enum(["connect", "disconnect", "simulate"]),
+  action: z.enum(["connect", "disconnect", "simulate", "update_settings"]),
   business_id: z.string().uuid(),
   customer_id: z.string().uuid().optional(),
   type: z.enum(["purchase", "refund"]).optional(),
@@ -37,6 +39,8 @@ const bodySchema = z.object({
     .optional()
     .nullable(),
   external_id: z.string().trim().min(1).max(200).optional(),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
+  location_id: z.string().trim().min(1).max(200).optional().nullable(),
 });
 
 function json(body: unknown, status = 200): Response {
@@ -44,28 +48,6 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
-}
-
-async function isOwnerOrAdmin(
-  // deno-lint-ignore no-explicit-any
-  db: any,
-  userId: string,
-  businessId: string,
-): Promise<boolean> {
-  const { data: member } = await db
-    .from("business_members")
-    .select("role")
-    .eq("user_id", userId)
-    .eq("business_id", businessId)
-    .maybeSingle();
-  if (member?.role === "owner") return true;
-
-  const { data: profile } = await db
-    .from("profiles")
-    .select("is_platform_admin")
-    .eq("id", userId)
-    .maybeSingle();
-  return profile?.is_platform_admin === true;
 }
 
 Deno.serve(async (req) => {
@@ -116,48 +98,60 @@ Deno.serve(async (req) => {
 
   const { data: existing } = await db
     .from("pos_connections")
-    .select("id, status")
+    .select("*")
     .eq("business_id", business.id)
     .eq("provider", "mock")
     .maybeSingle();
 
   if (input.action === "connect") {
+    if (!mockPosProvider.connect) {
+      return json({ error: "not_supported" }, 500);
+    }
     const result = await mockPosProvider.connect(business, {});
     const credentialsEncrypted = await encryptSecret(JSON.stringify(result.credentials));
+    const version = currentKeyVersion();
     const now = new Date().toISOString();
+    const connectionId = existing?.id ?? crypto.randomUUID();
+    const webhookUrl = `${supabaseUrl.replace(/\/+$/, "")}/functions/v1/pos-webhook/${connectionId}`;
+    const row = {
+      business_id: business.id,
+      provider: "mock",
+      status: "active",
+      external_account_id: result.externalAccountId,
+      credentials_encrypted: credentialsEncrypted,
+      credential_key_version: version,
+      webhook_secret: result.webhookSecret,
+      currency: result.currency ?? "USD",
+      location_id: result.locationId ?? "mock_main",
+      locations: result.locations ?? [],
+      webhook_url: webhookUrl,
+      external_webhook_id: null,
+      last_error: null,
+      last_error_at: null,
+      consecutive_failures: 0,
+    };
 
-    let connectionId = existing?.id ?? "";
-    if (connectionId) {
-      const { error } = await db
-        .from("pos_connections")
-        .update({
-          status: "active",
-          external_account_id: result.externalAccountId,
-          credentials_encrypted: credentialsEncrypted,
-          webhook_secret: result.webhookSecret,
-        })
-        .eq("id", connectionId);
-      if (error) {
-        console.error("POS connect update failed:", error.message);
-        return json({ error: "server_error" }, 500);
-      }
-    } else {
-      connectionId = crypto.randomUUID();
-      const { error } = await db.from("pos_connections").insert({
-        id: connectionId,
-        business_id: business.id,
-        provider: "mock",
-        status: "active",
-        external_account_id: result.externalAccountId,
-        credentials_encrypted: credentialsEncrypted,
-        webhook_secret: result.webhookSecret,
-        created_at: now,
-      });
-      if (error) {
-        console.error("POS connect insert failed:", error.message);
-        return json({ error: "server_error" }, 500);
-      }
+    const { error } = existing
+      ? await db.from("pos_connections").update(row).eq("id", connectionId)
+      : await db.from("pos_connections").insert({
+          id: connectionId,
+          ...row,
+          created_at: now,
+        });
+    if (error) {
+      console.error("POS connect write failed:", error.message);
+      return json({ error: "server_error" }, 500);
     }
+
+    await recordPosAudit(db, {
+      businessId: business.id,
+      connectionId,
+      provider: "mock",
+      action: "connection_connected",
+      actorType: "owner",
+      actorId: userId,
+      detail: { currency: row.currency, location_id: row.location_id },
+    });
 
     return json({
       connection: {
@@ -165,9 +159,12 @@ Deno.serve(async (req) => {
         provider: "mock",
         status: "active",
         external_account_id: result.externalAccountId,
+        currency: row.currency,
+        location_id: row.location_id,
+        locations: row.locations,
         last_event_at: null,
       },
-      webhook_url: `${supabaseUrl.replace(/\/+$/, "")}/functions/v1/pos-webhook/${connectionId}`,
+      webhook_url: webhookUrl,
     });
   }
 
@@ -175,14 +172,65 @@ Deno.serve(async (req) => {
     if (existing?.id) {
       const { error } = await db
         .from("pos_connections")
-        .update({ status: "disconnected" })
+        .update({
+          status: "disconnected",
+          credentials_encrypted: null,
+          webhook_secret: null,
+          external_webhook_id: null,
+          webhook_url: null,
+          last_error: null,
+          last_error_at: null,
+          consecutive_failures: 0,
+        })
         .eq("id", existing.id);
       if (error) {
         console.error("POS disconnect failed:", error.message);
         return json({ error: "server_error" }, 500);
       }
+      await recordPosAudit(db, {
+        businessId: business.id,
+        connectionId: existing.id,
+        provider: "mock",
+        action: "connection_disconnected",
+        actorType: "owner",
+        actorId: userId,
+      });
     }
     return json({ ok: true });
+  }
+
+  if (input.action === "update_settings") {
+    if (!existing?.id) {
+      return json({ error: "not_connected", message: "Connect the mock POS first." }, 409);
+    }
+    const locations = Array.isArray(existing.locations) ? existing.locations : [];
+    const locationId = input.location_id ?? existing.location_id ?? "mock_main";
+    const location = locations.find(
+      (item: { id?: string }) => item.id === locationId,
+    );
+    if (input.location_id && locations.length > 0 && !location) {
+      return json({ error: "location_not_found" }, 400);
+    }
+    const currency =
+      input.currency ?? location?.currency ?? existing.currency ?? "USD";
+    const { error } = await db
+      .from("pos_connections")
+      .update({ location_id: locationId, currency })
+      .eq("id", existing.id);
+    if (error) {
+      console.error("POS settings update failed:", error.message);
+      return json({ error: "server_error" }, 500);
+    }
+    await recordPosAudit(db, {
+      businessId: business.id,
+      connectionId: existing.id,
+      provider: "mock",
+      action: "connection_settings_updated",
+      actorType: "owner",
+      actorId: userId,
+      detail: { location_id: locationId, currency },
+    });
+    return json({ ok: true, location_id: locationId, currency });
   }
 
   // --- simulate -------------------------------------------------------------
@@ -220,10 +268,12 @@ Deno.serve(async (req) => {
     type: input.type ?? "purchase",
     occurred_at: new Date().toISOString(),
     total_cents: amount,
-    currency: "USD",
+    currency: input.currency ?? existing.currency ?? "USD",
     customer_phone: customer?.phone,
     customer_email: customer?.email ?? undefined,
     reward_code: input.reward_code ?? undefined,
+    location_id: input.location_id ?? existing.location_id ?? "mock_main",
+    provider_event_type: "mock.simulated",
   };
 
   const { data: stored, error: insertError } = await db
@@ -235,10 +285,12 @@ Deno.serve(async (req) => {
       type: event.type,
       total_cents: event.total_cents,
       currency: event.currency,
+      location_id: event.location_id ?? null,
+      provider_event_type: event.provider_event_type ?? null,
       raw: event,
       status: "pending",
     })
-    .select("id, external_id, type, total_cents, currency, status, created_at")
+    .select("id, external_id, type, total_cents, currency, location_id, status, created_at")
     .maybeSingle();
 
   if (insertError) {
@@ -246,6 +298,9 @@ Deno.serve(async (req) => {
       return json({ ok: true, duplicate: true, message: "This event was already processed." });
     }
     console.error("POS simulate insert failed:", insertError.message);
+    return json({ error: "server_error" }, 500);
+  }
+  if (!stored) {
     return json({ error: "server_error" }, 500);
   }
 

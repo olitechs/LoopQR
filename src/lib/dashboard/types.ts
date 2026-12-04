@@ -24,6 +24,7 @@ export interface SpendOverview {
   average_spend_cents: number | null;
   repeat_revenue_cents: number;
   repeat_visits: number;
+  currency: string;
   has_data: boolean;
 }
 

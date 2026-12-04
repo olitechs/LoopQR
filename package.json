@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "hash-pin": "node scripts/hash-staff-pin.mjs"
+    "hash-pin": "node scripts/hash-staff-pin.mjs",
+    "check:edge": "node scripts/check-edge-functions.mjs",
+    "test:pos": "node --test tests/pos-providers.test.mjs",
+    "check": "npm run build && npm run check:edge && npm run test:pos"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -41,6 +44,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "bcryptjs": "^2.4.3",
+    "esbuild": "^0.25.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",

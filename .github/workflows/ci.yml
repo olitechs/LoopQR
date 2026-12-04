@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  web:
+    name: Web build and provider tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:edge
+      - run: npm run test:pos
+
+  edge:
+    name: Edge Function type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: deno check
+        run: |
+          files=$(find supabase/functions -name '*.ts' -print)
+          deno check --config supabase/functions/deno.json $files
+
+  database:
+    name: Disposable database (pgTAP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase start
+      - run: supabase db reset
+      - run: supabase test db
+
+  integration:
+    name: POS integration against local Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: supabase start
+      - run: supabase db reset
+      - name: Capture local Supabase credentials
+        run: |
+          supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          # Keep the values out of the log while still exporting them.
+          cat "$RUNNER_TEMP/supabase.env" | sed -E 's/(KEY|SECRET)=.*/\1=<redacted>/' || true
+      - name: Run integration tests
+        run: |
+          set -a
+          source "$RUNNER_TEMP/supabase.env"
+          set +a
+          export SUPABASE_TEST_URL="${API_URL}"
+          export SUPABASE_TEST_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY}"
+          deno test --allow-env --allow-net supabase/tests/pos_integration.test.ts

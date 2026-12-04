@@ -1,5 +1,13 @@
 // Small crypto helpers for POS connections. Everything here runs only inside
 // Edge Functions with the service-role key.
+//
+// Credential key rotation:
+//   POS_ENCRYPTION_KEYS='{"2":"new-secret","1":"old-secret"}'
+//   POS_ENCRYPTION_KEY_VERSION=2
+// New ciphertext is written as v<version>:<iv>:<ciphertext>. Decryption looks
+// up the version in the keyring, so old credentials stay readable until they
+// are re-encrypted. If POS_ENCRYPTION_KEYS is absent, POS_ENCRYPTION_KEY and
+// then the service-role key are used as a single version-1 style key.
 
 const encoder = new TextEncoder();
 
@@ -45,11 +53,69 @@ export async function hmacSha256Hex(secret: string, message: string): Promise<st
     .join("");
 }
 
-async function encryptionKey(): Promise<CryptoKey> {
-  const secret =
-    Deno.env.get("POS_ENCRYPTION_KEY")?.trim() ||
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim() ||
-    "loopqr-pos-fallback";
+export async function hmacSha256Base64(
+  secret: string,
+  message: string,
+): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
+  return toBase64(new Uint8Array(digest));
+}
+
+export function currentKeyVersion(): number {
+  const raw = Deno.env.get("POS_ENCRYPTION_KEY_VERSION")?.trim();
+  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
+interface Keyring {
+  keys: Map<number, string>;
+  current: number;
+}
+
+function keyring(): Keyring {
+  const current = currentKeyVersion();
+  const keys = new Map<number, string>();
+  const raw = Deno.env.get("POS_ENCRYPTION_KEYS")?.trim();
+
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      for (const [version, value] of Object.entries(parsed)) {
+        const numeric = Number.parseInt(version, 10);
+        if (Number.isFinite(numeric) && numeric > 0 && typeof value === "string") {
+          keys.set(numeric, value);
+        }
+      }
+    } catch {
+      console.error("POS_ENCRYPTION_KEYS is not valid JSON; falling back.");
+    }
+  }
+
+  if (keys.size === 0) {
+    const fallback =
+      Deno.env.get("POS_ENCRYPTION_KEY")?.trim() ||
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim() ||
+      "loopqr-pos-fallback";
+    keys.set(current, fallback);
+    if (current !== 1) keys.set(1, fallback);
+  }
+
+  return { keys, current };
+}
+
+async function encryptionKey(version: number): Promise<CryptoKey> {
+  const { keys } = keyring();
+  const secret = keys.get(version);
+  if (!secret) {
+    throw new Error(`Missing POS encryption key version ${version}.`);
+  }
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(secret));
   return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, [
     "encrypt",
@@ -57,9 +123,10 @@ async function encryptionKey(): Promise<CryptoKey> {
   ]);
 }
 
-/** AES-GCM at rest. Format: v1:<iv-b64>:<ciphertext-b64>. */
+/** AES-GCM at rest. Format: v<version>:<iv-b64>:<ciphertext-b64>. */
 export async function encryptSecret(plain: string): Promise<string> {
-  const key = await encryptionKey();
+  const { current } = keyring();
+  const key = await encryptionKey(current);
   const iv = new Uint8Array(12);
   crypto.getRandomValues(iv);
   const cipher = new Uint8Array(
@@ -69,15 +136,27 @@ export async function encryptSecret(plain: string): Promise<string> {
       encoder.encode(plain),
     ),
   );
-  return `v1:${toBase64(iv)}:${toBase64(cipher)}`;
+  return `v${current}:${toBase64(iv)}:${toBase64(cipher)}`;
+}
+
+export function keyVersionOf(value: string | null | undefined): number {
+  if (!value) return 1;
+  const match = /^v(\d+):/.exec(value);
+  if (!match) return 1;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 }
 
 export async function decryptSecret(value: string): Promise<string> {
-  const [version, ivB64, cipherB64] = value.split(":");
-  if (version !== "v1" || !ivB64 || !cipherB64) {
+  const [versionToken, ivB64, cipherB64] = value.split(":");
+  if (!versionToken || !ivB64 || !cipherB64) {
     throw new Error("Unsupported credential format.");
   }
-  const key = await encryptionKey();
+  const version = Number.parseInt(versionToken.replace(/^v/, ""), 10);
+  if (!Number.isFinite(version) || version <= 0) {
+    throw new Error("Unsupported credential version.");
+  }
+  const key = await encryptionKey(version);
   const plain = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: fromBase64(ivB64) },
     key,

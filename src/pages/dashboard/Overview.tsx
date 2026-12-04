@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Banknote, Gift, Percent, QrCode, Repeat2, ScanLine, Send, Star, TrendingUp, UserPlus, type LucideIcon } from "lucide-react";
@@ -8,6 +8,7 @@ import { DashboardCard, EmptyState, ErrorState, LoadingBlock, PageHeader } from 
 import OverviewCharts from "@/components/dashboard/OverviewCharts";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { getOverview } from "@/lib/dashboard/api";
+import { listSpendCurrencies } from "@/lib/dashboard/posApi";
 import type { OverviewData, RangeKey } from "@/lib/dashboard/types";
 
 const RANGES: Array<{ value: RangeKey; label: string }> = [
@@ -61,11 +62,14 @@ function SectionLabel({ children }: { children: string }) {
   return <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-400">{children}</h2>;
 }
 
-function formatMoney(cents: number | null | undefined): string {
+function formatMoney(
+  cents: number | null | undefined,
+  currency = "USD",
+): string {
   if (cents == null) return "—";
   return (cents / 100).toLocaleString("en-US", {
     style: "currency",
-    currency: "USD",
+    currency,
     maximumFractionDigits: 0,
   });
 }
@@ -105,11 +109,28 @@ function NeedsAttention({ attention }: { attention: OverviewData["needs_attentio
 export default function Overview() {
   const { activeMembership } = useAuth();
   const [range, setRange] = useState<RangeKey>(30);
+  const [currency, setCurrency] = useState<string>("");
   const businessId = activeMembership?.business_id;
-  const query = useQuery<OverviewData>({
-    queryKey: ["dashboard", "overview", businessId, range],
-    queryFn: () => getOverview(businessId!, range),
+  const currenciesQuery = useQuery<string[]>({
+    queryKey: ["dashboard", "spend-currencies", businessId],
+    queryFn: () => listSpendCurrencies(businessId!),
     enabled: Boolean(businessId),
+    retry: false,
+  });
+  const currencies = currenciesQuery.data ?? [];
+
+  // Never sum mixed currencies. Always pick one concrete currency once we know
+  // which ones exist; default to the first available.
+  useEffect(() => {
+    if (currencies.length === 0) return;
+    if (!currency || !currencies.includes(currency)) setCurrency(currencies[0]);
+  }, [currency, currencies]);
+
+  const effectiveCurrency = currency || currencies[0] || null;
+  const query = useQuery<OverviewData>({
+    queryKey: ["dashboard", "overview", businessId, range, effectiveCurrency],
+    queryFn: () => getOverview(businessId!, range, effectiveCurrency),
+    enabled: Boolean(businessId) && !currenciesQuery.isPending,
   });
 
   if (!businessId) return (
@@ -136,17 +157,18 @@ export default function Overview() {
   ];
   const tones: Tone[] = ["blue", "green", "amber", "violet"];
   const spend = data?.spend;
+  const spendCurrency = spend?.currency || effectiveCurrency || "USD";
   const spendMetrics: Metric[] = [
     {
       label: "Average spend per visit",
-      value: spend?.has_data ? formatMoney(spend.average_spend_cents) : "—",
+      value: spend?.has_data ? formatMoney(spend.average_spend_cents, spendCurrency) : "—",
       hint: spend?.has_data ? `${spend.paid_visits} paid visits in range` : "Connect a POS or simulate a purchase",
       icon: Banknote,
       change: null,
     },
     {
       label: "Revenue from repeat customers",
-      value: spend?.has_data ? formatMoney(spend.repeat_revenue_cents) : "—",
+      value: spend?.has_data ? formatMoney(spend.repeat_revenue_cents, spendCurrency) : "—",
       hint: spend?.has_data ? `${spend.repeat_visits} repeat-customer visits` : "Shows once spend data exists",
       icon: Repeat2,
       change: null,
@@ -158,8 +180,22 @@ export default function Overview() {
       <PageHeader
         title="Overview"
         description={"Activity at " + (activeMembership?.business?.name ?? "your business") + "."}
-        actions={<div className="inline-flex items-center rounded-lg border border-stone-200 bg-white p-1" role="group" aria-label="Date range">
-          {RANGES.map((option) => <button key={option.value} type="button" onClick={() => setRange(option.value)} aria-pressed={range === option.value} className={"min-w-10 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 " + (range === option.value ? "bg-stone-900 text-white" : "text-stone-500 hover:bg-stone-100 hover:text-stone-900")}>{option.label}</button>)}
+        actions={<div className="flex flex-wrap items-center gap-2">
+          {currencies.length > 1 ? (
+            <select
+              value={currency}
+              onChange={(event) => setCurrency(event.target.value)}
+              aria-label="Spend currency"
+              className="h-9 rounded-lg border border-stone-200 bg-white px-2 text-xs font-semibold text-stone-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+            >
+              {currencies.map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
+          ) : null}
+          <div className="inline-flex items-center rounded-lg border border-stone-200 bg-white p-1" role="group" aria-label="Date range">
+            {RANGES.map((option) => <button key={option.value} type="button" onClick={() => setRange(option.value)} aria-pressed={range === option.value} className={"min-w-10 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 " + (range === option.value ? "bg-stone-900 text-white" : "text-stone-500 hover:bg-stone-100 hover:text-stone-900")}>{option.label}</button>)}
+          </div>
         </div>}
       />
 

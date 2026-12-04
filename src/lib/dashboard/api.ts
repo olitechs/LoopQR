@@ -76,24 +76,33 @@ async function selectRows<T>(
 export async function getOverview(
   businessId: string,
   range: RangeKey,
+  currency?: string | null,
 ): Promise<OverviewData> {
   const end = new Date();
   const start = new Date(end.getTime() - range * 24 * 60 * 60 * 1000);
+  const spendArgs = {
+    p_business_id: businessId,
+    p_start: start.toISOString(),
+    p_end: end.toISOString(),
+  };
+
+  // Prefer the Phase 7d currency-aware RPC. Fall back to the Phase 7c function
+  // when the migration has not been applied yet.
+  const spendPromise = (async () => {
+    const result = await client().rpc("dashboard_spend_overview_currency", {
+      ...spendArgs,
+      p_currency: currency ?? null,
+    });
+    const code = (result.error as { code?: string } | null)?.code;
+    if (result.error && (code === "PGRST202" || code === "42883")) {
+      return await client().rpc("dashboard_spend_overview", spendArgs);
+    }
+    return result;
+  })().catch(() => ({ data: null, error: null }));
+
   const [{ data, error }, spendResult] = await Promise.all([
-    client().rpc("dashboard_overview", {
-      p_business_id: businessId,
-      p_start: start.toISOString(),
-      p_end: end.toISOString(),
-    }),
-    Promise.resolve(
-      client().rpc("dashboard_spend_overview", {
-        p_business_id: businessId,
-        p_start: start.toISOString(),
-        p_end: end.toISOString(),
-      }),
-    )
-      .then((result) => result)
-      .catch(() => ({ data: null, error: null })),
+    client().rpc("dashboard_overview", spendArgs),
+    spendPromise,
   ]);
 
   if (error) {
@@ -111,6 +120,7 @@ export async function getOverview(
       average_spend_cents: spend?.average_spend_cents ?? null,
       repeat_revenue_cents: spend?.repeat_revenue_cents ?? 0,
       repeat_visits: spend?.repeat_visits ?? 0,
+      currency: spend?.currency ?? currency ?? "USD",
       has_data: spend?.has_data ?? false,
     },
     series: result.series ?? [],

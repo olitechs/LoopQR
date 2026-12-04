@@ -4,9 +4,9 @@ import { mockPosProvider } from "./mock.ts";
 import {
   lightspeedProvider,
   shopifyProvider,
-  squareProvider,
   toastProvider,
 } from "./real.ts";
+import { squareProvider } from "./square.ts";
 import type { PosProvider, PosProviderId } from "./types.ts";
 
 const PROVIDERS: Record<PosProviderId, PosProvider> = {
