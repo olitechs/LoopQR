@@ -125,11 +125,89 @@ export async function confirmImportedCatalog(businessId: string, items: CatalogI
 export async function parseCatalog(input: {
   businessId: string;
   text?: string;
-  file?: { kind: "image" | "pdf" | "csv"; media_type: string; data: string; filename?: string };
+  file?: { kind: "csv"; media_type: string; data: string; filename?: string };
 }): Promise<{ preview: CatalogItemDraft[]; count: number; saved: boolean }> {
-  const { data, error } = await db().functions.invoke("parse-catalog", { body: { business_id: input.businessId, text: input.text, file: input.file } });
-  if (error) throw new Error(error.message ?? "Couldn't read that menu.");
-  return data as { preview: CatalogItemDraft[]; count: number; saved: boolean };
+  const source = input.file
+    ? decodeBase64Text(input.file.data)
+    : (input.text ?? "");
+  const rows = input.file ? parseCsvRows(source) : parseTextRows(source);
+  const preview = rows
+    .map((row, index) => normalizeCatalogDraft(row, index))
+    .filter((row): row is CatalogItemDraft => row !== null)
+    .slice(0, 500);
+  if (!preview.length) {
+    throw new Error("No catalog items found. Use one item per line, or upload a CSV with a name column.");
+  }
+  return { preview, count: preview.length, saved: false };
+}
+
+function decodeBase64Text(value: string): string {
+  try {
+    const binary = atob(value);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return value;
+  }
+}
+
+function parseTextRows(value: string): Array<Record<string, string>> {
+  return value.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const parts = line.split("|").map((part) => part.trim());
+    return {
+      name: parts[0] ?? "",
+      description: parts[1] ?? "",
+      price: parts[2] ?? "",
+      category: parts[3] ?? "",
+    };
+  });
+}
+
+function parseCsvRows(value: string): Array<Record<string, string>> {
+  const lines = value.split(/\\r?\\n/).filter((line) => line.trim());
+  if (lines.length < 2) return [];
+  const parseLine = (line: string): string[] => {
+    const cells: string[] = [];
+    let cell = "";
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"' && line[i + 1] === '"' && quoted) { cell += '"'; i++; }
+      else if (char === '"') quoted = !quoted;
+      else if (char === "," && !quoted) { cells.push(cell.trim()); cell = ""; }
+      else cell += char;
+    }
+    cells.push(cell.trim());
+    return cells;
+  };
+  const headers = parseLine(lines[0]).map((header) => header.toLowerCase().replace(/[^a-z0-9]+/g, "_"));
+  return lines.slice(1).map((line) => {
+    const values = parseLine(line);
+    return Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""]));
+  });
+}
+
+function normalizeCatalogDraft(row: Record<string, string>, index: number): CatalogItemDraft | null {
+  const name = (row.name ?? row.item ?? row.product ?? row.service ?? "").trim();
+  if (!name) return null;
+  const rawPrice = (row.price ?? row.price_cents ?? row.amount ?? "").replace(/[^0-9.]/g, "");
+  const parsedPrice = rawPrice ? Number(rawPrice) : NaN;
+  const priceCents = Number.isFinite(parsedPrice)
+    ? Math.round(row.price_cents ? parsedPrice : parsedPrice * 100)
+    : null;
+  const list = (value: string | undefined) => (value ?? "").split(/[;,]/).map((part) => part.trim()).filter(Boolean);
+  return {
+    category: row.category?.trim() || null,
+    name: name.slice(0, 200),
+    description: row.description?.trim() || null,
+    price_cents: priceCents,
+    currency: (row.currency?.trim() || "USD").toUpperCase(),
+    tags: list(row.tags),
+    allergens: list(row.allergens),
+    duration_minutes: row.duration_minutes ? Math.max(0, Math.round(Number(row.duration_minutes) || 0)) : null,
+    available: !["false", "no", "0", "unavailable"].includes((row.available ?? "").trim().toLowerCase()),
+    sort_order: index,
+  };
 }
 
 export async function getAssistantSettings(businessId: string): Promise<AssistantSettings | null> {
