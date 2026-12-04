@@ -186,12 +186,6 @@ export function BrowseMenuSheet({ businessSlug }: { businessSlug: string }) {
     setStreaming(false);
   }
 
-  function appendAssistant(text: string) {
-    setMessages((current) => { const next = [...current]; next[next.length - 1] = { role: "assistant", content: text }; return next; });
-  }
-  function updateLastAssistant(text: string, items?: string[]) {
-    setMessages((current) => { const next = [...current]; next[next.length - 1] = { role: "assistant", content: text, items }; return next; });
-  }
 
   async function sendToStaff() {
     if (!supabase || order.length === 0) return;
