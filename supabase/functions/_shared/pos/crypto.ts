@@ -157,10 +157,18 @@ export async function decryptSecret(value: string): Promise<string> {
     throw new Error("Unsupported credential version.");
   }
   const key = await encryptionKey(version);
+  // Copy decoded bytes into ArrayBuffers so the WebCrypto BufferSource types
+  // remain compatible across Deno's TypeScript/lib.dom versions.
+  const ivBytes = fromBase64(ivB64);
+  const cipherBytes = fromBase64(cipherB64);
+  const ivBuffer = new ArrayBuffer(ivBytes.byteLength);
+  const cipherBuffer = new ArrayBuffer(cipherBytes.byteLength);
+  new Uint8Array(ivBuffer).set(ivBytes);
+  new Uint8Array(cipherBuffer).set(cipherBytes);
   const plain = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: fromBase64(ivB64) },
+    { name: "AES-GCM", iv: ivBuffer },
     key,
-    fromBase64(cipherB64),
+    cipherBuffer,
   );
   return new TextDecoder().decode(plain);
 }
