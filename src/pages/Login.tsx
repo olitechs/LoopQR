@@ -10,6 +10,10 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type Mode = "sign-in" | "sign-up";
 
+const AUTH_REDIRECT_BASE = (
+  import.meta.env.VITE_SITE_URL?.trim() || "https://loopqrs.vercel.app"
+).replace(/\/+$/, "");
+
 function friendlyAuthError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes("invalid login")) {
@@ -73,7 +77,7 @@ export default function Login() {
           email: trimmedEmail,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/dashboard`,
+            emailRedirectTo: `${AUTH_REDIRECT_BASE}/dashboard`,
           },
         });
         if (signUpError) {
@@ -127,7 +131,7 @@ export default function Login() {
       const { error: linkError } = await supabase.auth.signInWithOtp({
         email: trimmedEmail,
         options: {
-          emailRedirectTo: `${window.location.origin}${redirectTo}`,
+          emailRedirectTo: `${AUTH_REDIRECT_BASE}${redirectTo.startsWith("/") ? redirectTo : "/dashboard"}`,
           shouldCreateUser: false,
         },
       });
