@@ -76,3 +76,5 @@ jobs:
           export SUPABASE_TEST_URL="${API_URL}"
           export SUPABASE_TEST_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY}"
           deno test --allow-env --allow-net supabase/tests/pos_integration.test.ts
+
+# Validate the final typed entitlement helper updates.
