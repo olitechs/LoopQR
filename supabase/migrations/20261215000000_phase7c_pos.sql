@@ -209,7 +209,7 @@ stable
 security invoker
 set search_path = public, pg_temp
 as $$
-with paid_visits as (
+with paid_visit_rows as (
   select v.amount_cents, c.visit_count
   from public.visits v
   join public.customers c on c.id = v.customer_id
@@ -224,7 +224,7 @@ summary as (
     coalesce(sum(amount_cents), 0)::bigint as total_cents,
     coalesce(sum(amount_cents) filter (where visit_count >= 2), 0)::bigint as repeat_cents,
     count(*) filter (where visit_count >= 2)::int as repeat_visits
-  from paid_visits
+  from paid_visit_rows
 )
 select jsonb_build_object(
   'paid_visits', paid_visits,
