@@ -39,9 +39,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 3.5.0
       - run: supabase start
       - run: supabase db reset
       - run: supabase test db
@@ -52,9 +52,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 3.5.0
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
