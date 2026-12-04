@@ -75,7 +75,7 @@ export default function Assistant() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-stone-950 sm:text-3xl">Assistant</h1>
         <p className="mt-1.5 text-sm leading-6 text-stone-500">
-          Grounded AI menu assistant. Answers come only from your catalog.
+          Business information is managed in LoopQR. Customer answers use only your published catalog and saved business details — no external AI service.
         </p>
       </div>
 
@@ -236,7 +236,7 @@ function CatalogEditor({ businessId }: { businessId: string }) {
 // ---------------------------------------------------------------------------
 
 function ImportPanel({ businessId }: { businessId: string; businessType: string }) {
-  const [mode, setMode] = useState<"text" | "csv" | "pdf" | "image">("text");
+  const [mode, setMode] = useState<"text" | "csv">("text");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<CatalogItemDraft[] | null>(null);
@@ -264,8 +264,7 @@ function ImportPanel({ businessId }: { businessId: string; businessType: string 
     setError(null);
     try {
       const data = await fileToBase64(file);
-      const kind = file.type.startsWith("image/") ? "image" : file.type === "application/pdf" ? "pdf" : "csv";
-      const result = await parseCatalog({ businessId, file: { kind, media_type: file.type || (kind === "csv" ? "text/csv" : ""), data, filename: file.name } });
+      const result = await parseCatalog({ businessId, file: { kind: "csv", media_type: file.type || "text/csv", data, filename: file.name } });
       setPreview(result.preview);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't read that file.");
@@ -296,10 +295,10 @@ function ImportPanel({ businessId }: { businessId: string; businessType: string 
   return (
     <DashboardCard>
       <h2 className="text-base font-semibold tracking-tight text-stone-950">Import a menu</h2>
-      <p className="mt-1 text-xs text-stone-500">Paste text or upload CSV/PDF/image. We extract items into a reviewable preview; nothing is saved until you confirm.</p>
+      <p className="mt-1 text-xs text-stone-500">Paste one item per line using Name | Description | Price | Category, or upload a CSV with a name column. Items are matched from your supplied data; nothing is saved until you confirm.</p>
 
       <div className="mt-3 flex flex-wrap gap-1">
-        {(["text", "csv", "pdf", "image"] as const).map((m) => (
+        {(["text", "csv"] as const).map((m) => (
           <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={mode === m} className={`h-9 rounded-control border px-3 text-xs font-medium capitalize ${mode === m ? "border-stone-900 bg-stone-900 text-white" : "border-stone-200 bg-white text-stone-600"}`}>{m}</button>
         ))}
       </div>
@@ -308,11 +307,7 @@ function ImportPanel({ businessId }: { businessId: string; businessType: string 
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Paste your menu here…" className="mt-3 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400" />
       ) : mode === "csv" ? (
         <div className="mt-3"><input type="file" accept=".csv,text/csv" onChange={(e) => void handleFile(e)} className="text-sm" /></div>
-      ) : mode === "pdf" ? (
-        <div className="mt-3"><input type="file" accept="application/pdf" onChange={(e) => void handleFile(e)} className="text-sm" /></div>
-      ) : (
-        <div className="mt-3"><input type="file" accept="image/*" onChange={(e) => void handleFile(e)} className="text-sm" /></div>
-      )}
+      ) : null}
 
       {mode === "text" ? (
         <Button type="button" className="mt-3 h-11 bg-stone-900 text-white hover:bg-stone-800" disabled={busy || !text.trim()} onClick={() => void handleParse()}>{busy ? "Reading…" : "Generate preview"}</Button>
