@@ -39,6 +39,61 @@ const STARTER_CHIPS: Record<string, string[]> = {
   service: ["Which service do I need?", "How long does it take?"],
 };
 
+
+function answerFromBusinessData(
+  question: string,
+  data: PublicCatalog,
+): { text: string; items: string[] } {
+  const normalized = question.toLowerCase();
+  const terms = normalized.split(/[^a-z0-9]+/).filter((word) =>
+    word.length > 2 && !["the", "and", "for", "with", "what", "which", "does", "this", "that", "are", "you", "have", "can", "how", "much", "show", "tell", "about"].includes(word),
+  );
+  const available = data.items;
+  const allergyQuestion = /allerg|peanut|nut|dairy|milk|egg|gluten|shellfish/i.test(normalized);
+  const popularQuestion = /popular|best.?seller|favourite|favorite/i.test(normalized);
+  const vegetarianQuestion = /vegetarian|vegan/i.test(normalized);
+
+  const ranked = available.map((item) => {
+    const searchable = [
+      item.name,
+      item.category ?? "",
+      item.description ?? "",
+      ...item.tags,
+      ...item.allergens,
+    ].join(" ").toLowerCase();
+    let score = terms.reduce((total, term) => total + (searchable.includes(term) ? 1 : 0), 0);
+    if (popularQuestion && item.tags.some((tag) => /popular|best.?seller|favourite|favorite/i.test(tag))) score += 5;
+    if (vegetarianQuestion && item.tags.some((tag) => /vegetarian|vegan/i.test(tag))) score += 5;
+    if (allergyQuestion && item.allergens.some((allergen) => terms.some((term) => allergen.toLowerCase().includes(term)))) score += 5;
+    return { item, score };
+  }).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score);
+
+  const matches = ranked.slice(0, 3).map(({ item }) => item);
+  if (matches.length) {
+    const lead = allergyQuestion
+      ? "Here are the catalog entries that match your question. Please confirm ingredients and preparation with the team before ordering."
+      : "Here are the closest matches in the current business catalog:";
+    return { text: lead, items: matches.map((item) => item.id) };
+  }
+
+  if (allergyQuestion) {
+    return {
+      text: "The published catalog does not contain enough allergen information to answer that safely. Please confirm directly with the business team before ordering.",
+      items: [],
+    };
+  }
+
+  const categories = [...new Set(available.map((item) => item.category).filter((value): value is string => Boolean(value)))];
+  if (/menu|catalog|product|service|available|options/i.test(normalized) && categories.length) {
+    return { text: "You can browse the available items by category: " + categories.join(", ") + ".", items: [] };
+  }
+
+  return {
+    text: "I couldn't find that detail in this business's published information. Please contact the team directly so they can confirm.",
+    items: [],
+  };
+}
+
 function formatPrice(cents: number | null, currency: string): string {
   if (cents == null) return "";
   return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
@@ -117,66 +172,18 @@ export function BrowseMenuSheet({ businessSlug }: { businessSlug: string }) {
 
   async function sendMessage(text: string) {
     const content = text.trim().slice(0, 500);
-    if (!content || sending || !supabase) return;
+    if (!content || sending || !catalog) return;
     setSending(true);
     setStreaming(true);
     setInput("");
-    const history = [...messages, { role: "user" as const, content }];
-    setMessages([...history, { role: "assistant", content: "" }]);
-
-    const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL ?? "").trim();
-    const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? "").trim();
-
-    try {
-      const response = await fetch(`${supabaseUrl}/functions/v1/assistant-chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${anonKey}`, apikey: anonKey },
-        body: JSON.stringify({
-          business_slug: businessSlug,
-          session_id: sessionIdRef.current,
-          messages: history.slice(-12).map((m) => ({ role: m.role, content: m.content })),
-        }),
-      });
-
-      if (!response.ok || !response.body) {
-        appendAssistant("The assistant is unavailable right now. You can still browse the menu.");
-        return;
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let acc = "";
-      let itemIds: string[] = [];
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let sep: number;
-        while ((sep = buffer.indexOf("\n\n")) !== -1) {
-          const rawEvent = buffer.slice(0, sep);
-          buffer = buffer.slice(sep + 2);
-          const payload = rawEvent.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("\n").trim();
-          if (!payload) continue;
-          try {
-            const evt = JSON.parse(payload) as { type?: string; text?: string; items?: string[] };
-            if (evt.type === "token" && typeof evt.text === "string") {
-              acc += evt.text;
-              updateLastAssistant(acc);
-            } else if (evt.type === "done") {
-              itemIds = Array.isArray(evt.items) ? evt.items : [];
-              updateLastAssistant(acc, itemIds);
-            }
-          } catch { /* ignore */ }
-        }
-      }
-    } catch {
-      appendAssistant("The assistant is unavailable right now. You can still browse the menu.");
-    } finally {
-      setSending(false);
-      setStreaming(false);
-    }
+    const answer = answerFromBusinessData(content, catalog);
+    setMessages((current) => [
+      ...current,
+      { role: "user", content },
+      { role: "assistant", content: answer.text, items: answer.items },
+    ]);
+    setSending(false);
+    setStreaming(false);
   }
 
   function appendAssistant(text: string) {
@@ -247,7 +254,7 @@ export function BrowseMenuSheet({ businessSlug }: { businessSlug: string }) {
               ) : (
                 <div className="flex min-h-full flex-col">
                   <p className="mb-3 rounded-control bg-stone-50 px-3 py-2 text-[11px] leading-5 text-stone-500">
-                    <strong className="font-semibold">AI assistant</strong> · Answers come from our menu. For allergies, please confirm with our team.
+                    <strong className="font-semibold">Business information</strong> · Answers are matched against this business’s published catalog. For allergies, please confirm with our team.
                   </p>
                   {messages.length === 0 ? (
                     <div className="flex flex-wrap gap-2">
@@ -277,7 +284,7 @@ export function BrowseMenuSheet({ businessSlug }: { businessSlug: string }) {
 
             {tab === "ask" ? (
               <form onSubmit={(e) => { e.preventDefault(); void sendMessage(input); }} className="flex items-center gap-2 border-t border-stone-100 px-4 py-3 safe-bottom">
-                <input value={input} onChange={(e) => setInput(e.target.value)} maxLength={500} placeholder="Ask about the menu…" aria-label="Message" className="h-12 flex-1 rounded-control border border-stone-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400" />
+                <input value={input} onChange={(e) => setInput(e.target.value)} maxLength={500} placeholder="Ask about products, services or menu items…" aria-label="Message" className="h-12 flex-1 rounded-control border border-stone-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400" />
                 <button type="submit" disabled={sending || !input.trim()} className="h-12 rounded-control bg-stone-900 px-4 text-sm font-semibold text-white disabled:opacity-50">Send</button>
               </form>
             ) : null}
