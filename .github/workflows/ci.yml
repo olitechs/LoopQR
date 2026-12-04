@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 # CI uses a fixed Supabase CLI release to avoid GitHub Releases API lookups.
+# Revalidate clean-install and integration jobs after the RLS and DB type fixes.
 jobs:
   web:
     name: Web build and provider tests
@@ -75,3 +76,5 @@ jobs:
           export SUPABASE_TEST_URL="${API_URL}"
           export SUPABASE_TEST_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY}"
           deno test --allow-env --allow-net supabase/tests/pos_integration.test.ts
+
+# Validate the final typed entitlement helper updates.
