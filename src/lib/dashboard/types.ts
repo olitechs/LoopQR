@@ -18,9 +18,19 @@ export interface OverviewMetrics {
   messages_failed: number;
 }
 
+export interface SpendOverview {
+  paid_visits: number;
+  total_spend_cents: number;
+  average_spend_cents: number | null;
+  repeat_revenue_cents: number;
+  repeat_visits: number;
+  has_data: boolean;
+}
+
 export interface OverviewData {
   current: OverviewMetrics;
   previous: Partial<OverviewMetrics>;
+  spend: SpendOverview;
   series: Array<{ date: string; scans: number; signups: number }>;
   rewards_series: Array<{ date: string; issued: number; redeemed: number }>;
   qr_scans: Array<{ label: string; scans: number }>;

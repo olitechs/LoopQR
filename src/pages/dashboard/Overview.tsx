@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Gift, Percent, QrCode, Repeat2, ScanLine, Send, Star, TrendingUp, UserPlus, type LucideIcon } from "lucide-react";
+import { Banknote, Gift, Percent, QrCode, Repeat2, ScanLine, Send, Star, TrendingUp, UserPlus, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DashboardCard, EmptyState, ErrorState, LoadingBlock, PageHeader } from "@/components/dashboard/ui";
@@ -59,6 +59,15 @@ function MetricCard({ metric, tone }: { metric: Metric; tone: Tone }) {
 
 function SectionLabel({ children }: { children: string }) {
   return <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-400">{children}</h2>;
+}
+
+function formatMoney(cents: number | null | undefined): string {
+  if (cents == null) return "—";
+  return (cents / 100).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  });
 }
 
 function NeedsAttention({ attention }: { attention: OverviewData["needs_attention"] }) {
@@ -126,6 +135,23 @@ export default function Overview() {
     { label: "Average rating", value: current?.average_rating == null ? "—" : current.average_rating.toFixed(1) + " / 5", hint: (current?.feedback_count ?? 0) + " reviews in range", icon: Star, change: percentChange(current?.average_rating, previous?.average_rating) },
   ];
   const tones: Tone[] = ["blue", "green", "amber", "violet"];
+  const spend = data?.spend;
+  const spendMetrics: Metric[] = [
+    {
+      label: "Average spend per visit",
+      value: spend?.has_data ? formatMoney(spend.average_spend_cents) : "—",
+      hint: spend?.has_data ? `${spend.paid_visits} paid visits in range` : "Connect a POS or simulate a purchase",
+      icon: Banknote,
+      change: null,
+    },
+    {
+      label: "Revenue from repeat customers",
+      value: spend?.has_data ? formatMoney(spend.repeat_revenue_cents) : "—",
+      hint: spend?.has_data ? `${spend.repeat_visits} repeat-customer visits` : "Shows once spend data exists",
+      icon: Repeat2,
+      change: null,
+    },
+  ];
 
   return (
     <div className="space-y-7">
@@ -151,6 +177,12 @@ export default function Overview() {
           <SectionLabel>Loyalty</SectionLabel>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {loyalty.map((metric, index) => <MetricCard key={metric.label} metric={metric} tone={index === 0 ? "green" : tones[index]} />)}
+          </div>
+        </section>
+        <section>
+          <SectionLabel>Spend</SectionLabel>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {spendMetrics.map((metric, index) => <MetricCard key={metric.label} metric={metric} tone={index === 0 ? "green" : "violet"} />)}
           </div>
         </section>
         <section>

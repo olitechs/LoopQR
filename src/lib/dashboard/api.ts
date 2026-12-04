@@ -12,6 +12,7 @@ import type {
   QrCodeRow,
   RangeKey,
   RewardTemplateRow,
+  SpendOverview,
   TeamMember,
   TimelineEvent,
 } from "@/lib/dashboard/types";
@@ -78,20 +79,40 @@ export async function getOverview(
 ): Promise<OverviewData> {
   const end = new Date();
   const start = new Date(end.getTime() - range * 24 * 60 * 60 * 1000);
-  const { data, error } = await client().rpc("dashboard_overview", {
-    p_business_id: businessId,
-    p_start: start.toISOString(),
-    p_end: end.toISOString(),
-  });
+  const [{ data, error }, spendResult] = await Promise.all([
+    client().rpc("dashboard_overview", {
+      p_business_id: businessId,
+      p_start: start.toISOString(),
+      p_end: end.toISOString(),
+    }),
+    Promise.resolve(
+      client().rpc("dashboard_spend_overview", {
+        p_business_id: businessId,
+        p_start: start.toISOString(),
+        p_end: end.toISOString(),
+      }),
+    )
+      .then((result) => result)
+      .catch(() => ({ data: null, error: null })),
+  ]);
 
   if (error) {
     throw new Error(error.message);
   }
 
   const result = data as unknown as OverviewData;
+  const spend = (spendResult?.data ?? null) as SpendOverview | null;
   return {
     current: result.current,
     previous: result.previous ?? {},
+    spend: {
+      paid_visits: spend?.paid_visits ?? 0,
+      total_spend_cents: spend?.total_spend_cents ?? 0,
+      average_spend_cents: spend?.average_spend_cents ?? null,
+      repeat_revenue_cents: spend?.repeat_revenue_cents ?? 0,
+      repeat_visits: spend?.repeat_visits ?? 0,
+      has_data: spend?.has_data ?? false,
+    },
     series: result.series ?? [],
     rewards_series: result.rewards_series ?? [],
     qr_scans: result.qr_scans ?? [],

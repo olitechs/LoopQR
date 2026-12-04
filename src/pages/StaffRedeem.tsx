@@ -31,7 +31,7 @@ import {
   RedeemError,
   type StaffRedeemResult,
 } from "@/lib/rewards";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import type { Business } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -140,6 +140,7 @@ export default function StaffRedeem() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [posActive, setPosActive] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -183,6 +184,23 @@ export default function StaffRedeem() {
       setStep("code");
     }
   }, [loadState.status, slug]);
+
+  useEffect(() => {
+    if (loadState.status !== "ready" || !supabase) {
+      return;
+    }
+    let cancelled = false;
+    void Promise.resolve(supabase.rpc("business_has_active_pos", { p_slug: slug }))
+      .then(({ data }) => {
+        if (!cancelled) setPosActive(Boolean(data));
+      })
+      .catch(() => {
+        if (!cancelled) setPosActive(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadState, slug]);
 
   function appendDigit(digit: string) {
     setPin((current) => (current.length >= 8 ? current : current + digit));
@@ -576,6 +594,13 @@ export default function StaffRedeem() {
                 )}
               </Button>
             </div>
+
+            {posActive ? (
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs leading-5 text-emerald-800">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />
+                <span>Connected POS can redeem rewards automatically at checkout.</span>
+              </div>
+            ) : null}
 
             <div className="mt-4 flex items-center justify-between px-1 text-xs text-stone-400">
               <span className="inline-flex items-center gap-1.5">

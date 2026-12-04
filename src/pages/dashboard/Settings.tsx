@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, Plus, Trash2, Upload } from "lucide-react";
+import { Check, Loader2, Plus, PlugZap, Trash2, Unplug, Upload } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,12 +15,23 @@ import {
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useSound } from "@/lib/sound";import {
   inviteManager,
+  listCustomers,
   listTeam,
   removeTeamMember,
   updateStaffPin,
   updateBusinessSettings,
   uploadBusinessLogo,
 } from "@/lib/dashboard/api";
+import {
+  connectMockPos,
+  disconnectMockPos,
+  listPosConnections,
+  listPosEvents,
+  simulatePosEvent,
+  type PosConnectionRow,
+  type PosEventRow,
+} from "@/lib/dashboard/posApi";
+import { FUTURE_POS_PROVIDERS } from "@/lib/integrations/pos";
 import { normalizeHexColor, whiteTextContrast } from "@/lib/color";
 import { toast } from "sonner";
 import type { TeamMember } from "@/lib/dashboard/types";
@@ -259,24 +270,112 @@ function StaffPinSection() {
   );
 }
 
-function IntegrationsCard() {
-  const integrations = [
-    {
-      name: "POS system",
-      description: "Send redemptions straight into the point-of-sale.",
-      badge: "Coming soon",
-    },
-    {
-      name: "Wallet",
-      description: "Add rewards to Apple Wallet or Google Wallet.",
-      badge: "Coming soon",
-    },
-    {
-      name: "AI menu assistant",
-      description: "Suggest rewards from the menu.",
-      badge: "Coming soon",
-    },
-  ];
+function PosIntegrationsCard() {
+  const { activeMembership, isPlatformAdmin } = useAuth();
+  const businessId = activeMembership?.business_id;
+  // Connecting/disconnecting and simulating are owner actions. Managers can
+  // still see the connection status and the event log, but get a read-only UI.
+  const canManage = activeMembership?.role === "owner" || isPlatformAdmin;
+
+  const connectionsQuery = useQuery<PosConnectionRow[]>({
+    queryKey: ["dashboard", "pos-connections", businessId],
+    queryFn: () => listPosConnections(businessId!),
+    enabled: Boolean(businessId),
+  });
+  const eventsQuery = useQuery<PosEventRow[]>({
+    queryKey: ["dashboard", "pos-events", businessId],
+    queryFn: () => listPosEvents(businessId!),
+    enabled: Boolean(businessId),
+  });
+  const customersQuery = useQuery({
+    queryKey: ["dashboard", "customers", businessId],
+    queryFn: () => listCustomers(businessId!),
+    enabled: Boolean(businessId),
+  });
+
+  const mock = (connectionsQuery.data ?? []).find((row) => row.provider === "mock");
+  const connected = mock?.status === "active";
+  const customers = customersQuery.data ?? [];
+  const events = eventsQuery.data ?? [];
+
+  const [busy, setBusy] = useState(false);
+  const [customerId, setCustomerId] = useState("");
+  const [amount, setAmount] = useState("24.50");
+  const [rewardCode, setRewardCode] = useState("");
+  const [eventType, setEventType] = useState<"purchase" | "refund">("purchase");
+  const [webhookUrl, setWebhookUrl] = useState<string | null>(null);
+
+  async function handleConnect() {
+    if (!businessId || busy || !canManage) return;
+    setBusy(true);
+    try {
+      const result = await connectMockPos(businessId);
+      setWebhookUrl(result.webhook_url);
+      toast.success("Test POS connected");
+      await connectionsQuery.refetch();
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : "Could not connect the POS.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDisconnect() {
+    if (!businessId || busy || !canManage) return;
+    setBusy(true);
+    try {
+      await disconnectMockPos(businessId);
+      setWebhookUrl(null);
+      toast.success("Test POS disconnected");
+      await connectionsQuery.refetch();
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : "Could not disconnect the POS.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSimulate() {
+    if (!businessId || busy || !canManage) return;
+    const cents = Math.round(Number(amount) * 100);
+    if (!Number.isFinite(cents) || cents <= 0) {
+      toast.error("Enter an amount greater than zero.");
+      return;
+    }
+    if (!customerId && !rewardCode.trim()) {
+      toast.error("Choose a customer or enter a reward code.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await simulatePosEvent({
+        businessId,
+        customerId: customerId || null,
+        amountCents: cents,
+        type: eventType,
+        rewardCode: rewardCode.trim() || null,
+      });
+      if (result.duplicate) {
+        toast.info("That event was already processed.");
+      } else if (result.result?.status === "failed") {
+        toast.error(result.result.error ?? "The event failed to process.");
+      } else {
+        toast.success(
+          eventType === "refund" ? "Refund logged" : "Purchase simulated",
+        );
+      }
+      setRewardCode("");
+      await Promise.all([
+        eventsQuery.refetch(),
+        customersQuery.refetch(),
+        connectionsQuery.refetch(),
+      ]);
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : "Could not simulate the event.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <DashboardCard>
@@ -284,28 +383,236 @@ function IntegrationsCard() {
         Integrations
       </h2>
       <p className="mt-1 text-xs text-stone-500">
-        Read-only connections. More partners arrive over time.
+        Connect a point-of-sale so purchases log visits and rewards redeem at
+        checkout. Credentials never leave the server.
       </p>
-      <ul className="mt-4 space-y-3">
-        {integrations.map((item) => (
-          <li
-            key={item.name}
-            className="rounded-card border border-stone-200 bg-white p-4"
+
+      <div className="mt-4 rounded-card border border-stone-200 bg-white p-4">
+        {!canManage ? (
+          <p className="mb-3 rounded-control bg-stone-50 px-3 py-2 text-xs leading-5 text-stone-500">
+            Only business owners can connect or simulate a POS. You can still
+            review the connection status and recent events.
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <PlugZap className="h-4 w-4 text-stone-500" aria-hidden="true" />
+              <p className="text-sm font-semibold text-stone-900">Test POS (mock)</p>
+              <span
+                className={
+                  "rounded-full px-2 py-0.5 text-[11px] font-semibold " +
+                  (connected
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-stone-100 text-stone-600")
+                }
+              >
+                {connected ? "Connected" : "Not connected"}
+              </span>
+            </div>
+            <p className="mt-1 text-xs leading-5 text-stone-500">
+              Simulate a purchase or refund without a real POS account.
+            </p>
+          </div>
+          {canManage ? (
+            connected ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 bg-white"
+                disabled={busy}
+                onClick={() => void handleDisconnect()}
+              >
+                <Unplug className="h-4 w-4" aria-hidden="true" />
+                Disconnect
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                className="h-10 bg-stone-900 text-white hover:bg-stone-800"
+                disabled={busy}
+                onClick={() => void handleConnect()}
+              >
+                {busy ? <Loader2 className="h-4 w-4" aria-hidden="true" /> : <PlugZap className="h-4 w-4" aria-hidden="true" />}
+                Connect
+              </Button>
+            )
+          ) : null}
+        </div>
+
+        {connected && canManage && webhookUrl ? (
+          <div className="mt-3 rounded-control bg-stone-50 px-3 py-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-400">
+              Webhook endpoint
+            </p>
+            <code className="mt-1 block break-all text-[11px] text-stone-600">
+              {webhookUrl}
+            </code>
+            <p className="mt-1 text-[11px] leading-5 text-stone-400">
+              Sign each request body with the connection's webhook secret
+              (HMAC-SHA256, hex) and send it in the{" "}
+              <code>x-loopqr-signature</code> header.
+            </p>
+          </div>
+        ) : null}
+
+        {connected && canManage ? (
+          <div className="mt-4 border-t border-stone-100 pt-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-400">
+              Simulate an event
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <Field label="Customer" htmlFor="pos-customer">
+                <select
+                  id="pos-customer"
+                  value={customerId}
+                  onChange={(event) => setCustomerId(event.target.value)}
+                  className="h-12 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+                >
+                  <option value="">No customer (use reward code)</option>
+                  {customers.map((customer) => (
+                    <option key={customer.id} value={customer.id}>
+                      {customer.first_name} · {customer.phone}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Type" htmlFor="pos-type">
+                <select
+                  id="pos-type"
+                  value={eventType}
+                  onChange={(event) => setEventType(event.target.value as "purchase" | "refund")}
+                  className="h-12 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+                >
+                  <option value="purchase">Purchase</option>
+                  <option value="refund">Refund</option>
+                </select>
+              </Field>
+              <Field label="Amount (USD)" htmlFor="pos-amount">
+                <Input
+                  id="pos-amount"
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  className="h-12"
+                />
+              </Field>
+              <Field label="Reward code (optional)" htmlFor="pos-reward">
+                <Input
+                  id="pos-reward"
+                  value={rewardCode}
+                  onChange={(event) => setRewardCode(event.target.value.toUpperCase())}
+                  placeholder="MJ-7K2Q"
+                  className="h-12 font-mono"
+                />
+              </Field>
+            </div>
+            <Button
+              type="button"
+              className="mt-3 h-11 bg-stone-900 text-white hover:bg-stone-800"
+              disabled={busy}
+              onClick={() => void handleSimulate()}
+            >
+              {busy ? <Loader2 className="h-4 w-4 " aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
+              Simulate {eventType}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {FUTURE_POS_PROVIDERS.map((provider) => (
+          <div
+            key={provider.id}
+            className="rounded-card border border-stone-200 bg-stone-50 p-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-stone-900">{item.name}</p>
+                <p className="text-sm font-semibold text-stone-900">{provider.label}</p>
                 <p className="mt-0.5 text-xs leading-5 text-stone-500">
-                  {item.description}
+                  {provider.description}
                 </p>
               </div>
-              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-600">
-                {item.badge}
+              <span className="shrink-0 rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-600">
+                Coming soon
               </span>
             </div>
-          </li>
+          </div>
         ))}
-      </ul>
+      </div>
+
+      <div className="mt-5">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-sm font-semibold tracking-tight text-stone-950">Recent POS events</h3>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-9 text-xs text-stone-500"
+            onClick={() => void eventsQuery.refetch()}
+          >
+            Refresh
+          </Button>
+        </div>
+        {eventsQuery.isPending ? (
+          <div className="mt-2"><LoadingBlock rows={2} /></div>
+        ) : eventsQuery.isError ? (
+          <ErrorState title="Couldn't load POS events" onRetry={() => void eventsQuery.refetch()} />
+        ) : events.length === 0 ? (
+          <EmptyState
+            compact
+            icon={PlugZap}
+            title="No events yet"
+            description="Simulate a purchase above to see it here."
+          />
+        ) : (
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-stone-200 text-[10px] uppercase tracking-wider text-stone-400">
+                  <th className="px-2 py-2">When</th>
+                  <th className="px-2 py-2">Type</th>
+                  <th className="px-2 py-2 text-right">Amount</th>
+                  <th className="px-2 py-2">Customer</th>
+                  <th className="px-2 py-2">Status</th>
+                  <th className="px-2 py-2">Error</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((event) => (
+                  <tr key={event.id} className="border-b border-stone-100 last:border-0">
+                    <td className="px-2 py-2 text-stone-500">
+                      {new Date(event.created_at).toLocaleString()}
+                    </td>
+                    <td className="px-2 py-2 capitalize">{event.type}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {(event.total_cents / 100).toLocaleString("en-US", {
+                        style: "currency",
+                        currency: event.currency || "USD",
+                      })}
+                    </td>
+                    <td className="px-2 py-2">{event.customer_first_name ?? "—"}</td>
+                    <td className="px-2 py-2">
+                      <span
+                        className={
+                          "rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize " +
+                          (event.status === "processed"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : event.status === "failed"
+                              ? "bg-rose-50 text-rose-700"
+                              : "bg-stone-100 text-stone-600")
+                        }
+                      >
+                        {event.status}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2 text-stone-500">{event.error ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </DashboardCard>
   );
 }
@@ -542,7 +849,7 @@ export default function DashboardSettings() {
 
       <StaffPinSection />
       <TeamSection />
-      <IntegrationsCard />
+      <PosIntegrationsCard />
 
       <p className="text-xs text-stone-400">
         Signed in as {session?.user?.email ?? "your account"} · Member access is

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/drawer";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { deleteCustomer, getCustomerTimeline, listCustomers } from "@/lib/dashboard/api";
+import { listCustomerVisits, type VisitRow } from "@/lib/dashboard/posApi";
 import type { CustomerRow, TimelineEvent } from "@/lib/dashboard/types";
 
 type SortKey = "name" | "visits" | "last_visit" | "joined" | "consent";
@@ -457,6 +458,7 @@ export default function Customers() {
               <RevealPhone phone={selected.phone} />
               {selected.email ? ` · ${selected.email}` : ""}
             </DrawerDescription>
+            <CustomerVisits businessId={businessId} customerId={selected.id} />
             <CustomerTimeline businessId={businessId} customerId={selected.id} />
             <div className="mt-6 flex flex-col gap-2">
               <Button
@@ -483,6 +485,53 @@ export default function Customers() {
         busy={false}
       />
     </div>
+  );
+}
+
+function formatMoney(cents: number | null): string {
+  if (cents == null) return "—";
+  return (cents / 100).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+  });
+}
+
+function CustomerVisits({ businessId, customerId }: { businessId: string; customerId: string }) {
+  const query = useQuery<VisitRow[]>({
+    queryKey: ["dashboard", "customer-visits", businessId, customerId],
+    queryFn: () => listCustomerVisits(businessId, customerId),
+  });
+
+  return (
+    <section className="mt-6">
+      <h3 className="text-sm font-semibold tracking-tight text-stone-950">Visits</h3>
+      {query.isPending ? (
+        <div className="mt-2"><LoadingBlock rows={2} /></div>
+      ) : query.isError ? (
+        <p className="mt-2 text-xs text-danger">Couldn't load visits.</p>
+      ) : (query.data ?? []).length === 0 ? (
+        <p className="mt-2 text-xs text-stone-500">No visits logged yet.</p>
+      ) : (
+        <ul className="mt-2 space-y-1.5">
+          {(query.data ?? []).map((visit) => (
+            <li
+              key={visit.id}
+              className="flex items-center justify-between gap-2 rounded-control border border-stone-100 bg-stone-50 px-3 py-2 text-xs"
+            >
+              <div>
+                <p className="font-medium capitalize text-stone-800">
+                  {visit.source.replace(/_/g, " ")}
+                </p>
+                <p className="text-stone-400">{formatDate(visit.occurred_at)}</p>
+              </div>
+              <span className="tabular-nums text-stone-700">
+                {formatMoney(visit.amount_cents)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
