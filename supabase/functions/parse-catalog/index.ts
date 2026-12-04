@@ -1,211 +1,45 @@
-// Edge Function: parse-catalog
-// Extracts catalog items from pasted text, CSV, PDF, or an image into the
-// table schema and returns a PREVIEW. Nothing is saved; the owner reviews,
-// edits, and confirms before anything is persisted. Never invents prices;
-// leaves price empty if unclear.
-
-import { anthropicMessage } from "../_shared/anthropic.ts";
 import { createServiceRoleClient, supabaseAnonKey, supabaseUrl } from "../_shared/service-role.ts";
 import { getAuthUserId, isBusinessMember } from "../_shared/member-auth.ts";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
-const MAX_BYTES = 8 * 1024 * 1024; // 8MB input cap
-const MAX_ITEMS = 500;
-
-interface CatalogItemDraft {
-  category: string | null;
-  name: string;
-  description: string | null;
-  price_cents: number | null;
-  currency: string;
-  tags: string[];
-  allergens: string[];
-  duration_minutes: number | null;
-  available: boolean;
-  sort_order: number;
-}
-
-const SCHEMA_PROMPT = `You extract restaurant/product/service menu items from user-provided text or images.
-Return ONLY a JSON object: { "items": [ ... ] }.
-Each item:
-{
-  "category": string|null,
-  "name": string (required, non-empty),
-  "description": string|null,
-  "price_cents": integer|null,   // null if unclear/unknown; never invent a price
-  "currency": string,            // default "USD"
-  "tags": string[],              // e.g. ["vegetarian","gluten_free","popular"]
-  "allergens": string[],         // only if explicitly stated; else []
-  "duration_minutes": integer|null, // for services; null if unknown
-  "available": true,
-  "sort_order": integer
-}
-Rules: do not invent items, prices, ingredients, allergens, or availability. If a price is unclear, use null. Keep names short. Skip non-item text (headers, hours, footers). Max ${MAX_ITEMS} items.`;
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-  });
-}
-
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: CORS_HEADERS });
-  }
-  if (req.method !== "POST") {
-    return jsonResponse({ error: "method_not_allowed" }, 405);
-  }
-
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   try {
-    // Auth: must be a signed-in member of the target business.
-    const authHeader = req.headers.get("Authorization");
-    const userId = await getAuthUserId(authHeader, supabaseUrl(), supabaseAnonKey());
-    if (!userId) {
-      return jsonResponse({ error: "unauthorized", message: "Sign in to import a menu." }, 401);
-    }
-
-    const raw = await req.text();
-    if (raw.length > MAX_BYTES * 1.5) {
-      return jsonResponse({ error: "too_large", message: "That file is too large." }, 413);
-    }
-
-    let input: {
-      business_id?: string;
-      text?: string;
-      // base64 image / pdf
-      file?: { kind: "image" | "pdf" | "csv"; media_type: string; data: string; filename?: string };
-    };
-    try {
-      input = JSON.parse(raw);
-    } catch {
-      return jsonResponse({ error: "invalid_json" }, 400);
-    }
-
-    const businessId = (input.business_id ?? "").trim();
-    if (!businessId) {
-      return jsonResponse({ error: "missing_business" }, 400);
-    }
-
+    const userId = await getAuthUserId(req.headers.get("Authorization"), supabaseUrl(), supabaseAnonKey());
+    if (!userId) return json({ error: "unauthorized" }, 401);
+    const input = await req.json();
+    const businessId = String(input?.business_id ?? "").trim();
+    if (!businessId) return json({ error: "missing_business" }, 400);
     const db = createServiceRoleClient();
-    if (!(await isBusinessMember(db, userId, businessId))) {
-      return jsonResponse({ error: "forbidden" }, 403);
+    if (!(await isBusinessMember(db, userId, businessId))) return json({ error: "forbidden" }, 403);
+    let source = String(input?.text ?? "");
+    if (input?.file?.kind === "csv" && typeof input.file.data === "string") {
+      try { source = new TextDecoder().decode(Uint8Array.from(atob(input.file.data), c => c.charCodeAt(0))); } catch { source = input.file.data; }
     }
-
-    const text = (input.text ?? "").slice(0, 200_000);
-    const file = input.file;
-
-    if (!text.trim() && !file) {
-      return jsonResponse({ error: "empty", message: "Paste menu text or upload a CSV/PDF/image." }, 400);
-    }
-
-    // Build Anthropic content blocks.
-    const content: Array<Record<string, unknown>> = [];
-    if (text.trim()) {
-      content.push({ type: "text", text: `Extract items from this content:\n\n${text}` });
-    }
-    if (file?.kind === "csv") {
-      // CSV is plain text; decode base64.
-      let csvText = file.data;
-      try {
-        csvText = new TextDecoder().decode(Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0)));
-      } catch { /* treat as raw */ }
-      content.push({ type: "text", text: `Extract items from this CSV:\n\n${csvText}` });
-    } else if (file?.kind === "image" && file.data) {
-      content.push({
-        type: "image",
-        source: { type: "base64", media_type: file.media_type || "image/png", data: file.data },
-      });
-    } else if (file?.kind === "pdf" && file.data) {
-      content.push({
-        type: "document",
-        source: { type: "base64", media_type: "application/pdf", data: file.data },
-      });
-    }
-
-    // Use a one-off system; reuse anthropicMessage but it takes string content.
-    // Anthropic accepts array content; cast through any.
-    const response = await anthropicMessage({
-      system: SCHEMA_PROMPT,
-      // deno-lint-ignore no-explicit-any
-      messages: [{ role: "user", content: content as any }],
-      maxTokens: 4000,
-      temperature: 0,
+    const rows = input?.file?.kind === "csv" ? csvRows(source) : source.split(/\r?\n/).filter((line: string) => line.trim()).map((line: string) => {
+      const parts = line.split("|").map((v: string) => v.trim());
+      return { name: parts[0] ?? "", description: parts[1] ?? "", price: parts[2] ?? "", category: parts[3] ?? "" };
     });
-
-    // Extract JSON from the response (strip code fences).
-    const jsonText = extractJson(response);
-    const parsed = safeParse(jsonText) as { items?: unknown[] } | null;
-    const rawItems = Array.isArray(parsed?.items) ? parsed!.items : [];
-
-    const items: CatalogItemDraft[] = rawItems
-      .map((it, index) => normalizeItem(it, index))
-      .filter((it): it is CatalogItemDraft => it !== null)
-      .slice(0, MAX_ITEMS);
-
-    // Return a PREVIEW only. Nothing saved.
-    return jsonResponse({ preview: items, count: items.length, saved: false });
-  } catch (error) {
-    return jsonResponse(
-      { error: "parse_failed", message: error instanceof Error ? error.message : "Couldn't read that menu." },
-      502,
-    );
+    const preview = rows.map((row: any, index: number) => normalize(row, index)).filter(Boolean).slice(0, 500);
+    if (!preview.length) return json({ error: "no_items", message: "Use one item per line as Name | Description | Price | Category, or upload CSV with a name column." }, 400);
+    return json({ preview, count: preview.length, saved: false });
+  } catch {
+    return json({ error: "parse_failed", message: "Could not read this catalog. Use plain text or a CSV file." }, 400);
   }
 });
-
-function extractJson(text: string): string {
-  let t = text.trim();
-  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fence) {
-    t = fence[1].trim();
-  }
-  const start = t.indexOf("{");
-  const end = t.lastIndexOf("}");
-  if (start !== -1 && end !== -1 && end > start) {
-    return t.slice(start, end + 1);
-  }
-  return t;
+function csvRows(value: string): Record<string,string>[] {
+  const lines = value.split(/\r?\n/).filter(line => line.trim());
+  if (lines.length < 2) return [];
+  const split = (line: string) => { const out: string[]=[]; let cell=""; let quoted=false; for(let i=0;i<line.length;i++){const c=line[i]; if(c==='"'&&line[i+1]==='"'&&quoted){cell+='"';i++;} else if(c==='"') quoted=!quoted; else if(c===","&&!quoted){out.push(cell.trim());cell="";} else cell+=c;} out.push(cell.trim()); return out; };
+  const headers=split(lines[0]).map(v=>v.toLowerCase().replace(/[^a-z0-9]+/g,"_"));
+  return lines.slice(1).map(line=>Object.fromEntries(headers.map((h,i)=>[h,split(line)[i]??""])));
 }
-
-function safeParse(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
+function normalize(row: Record<string,string>, index: number) {
+  const name=String(row.name??row.item??row.product??row.service??"").trim();
+  if(!name) return null;
+  const raw=String(row.price??row.price_cents??row.amount??"").replace(/[^0-9.]/g,"");
+  const amount=raw?Number(raw):NaN;
+  return { category:row.category?.trim()||null, name:name.slice(0,200), description:row.description?.trim()||null, price_cents:Number.isFinite(amount)?Math.round(row.price_cents?amount:amount*100):null, currency:(row.currency?.trim()||"USD").toUpperCase(), tags:(row.tags??"").split(/[;,]/).map(v=>v.trim()).filter(Boolean), allergens:(row.allergens??"").split(/[;,]/).map(v=>v.trim()).filter(Boolean), duration_minutes:row.duration_minutes?Math.max(0,Math.round(Number(row.duration_minutes)||0)):null, available:!["false","no","0","unavailable"].includes((row.available??"").toLowerCase()), sort_order:index };
 }
-
-function normalizeItem(value: unknown, index: number): CatalogItemDraft | null {
-  if (!value || typeof value !== "object") {
-    return null;
-  }
-  const v = value as Record<string, unknown>;
-  const name = typeof v.name === "string" ? v.name.trim() : "";
-  if (!name) {
-    return null;
-  }
-  return {
-    category: typeof v.category === "string" && v.category.trim() ? v.category.trim() : null,
-    name: name.slice(0, 200),
-    description: typeof v.description === "string" && v.description.trim() ? v.description.trim() : null,
-    price_cents: typeof v.price_cents === "number" && Number.isFinite(v.price_cents) ? Math.round(v.price_cents) : null,
-    currency: typeof v.currency === "string" && v.currency.trim() ? v.currency.trim().toUpperCase() : "USD",
-    tags: stringArray(v.tags),
-    allergens: stringArray(v.allergens),
-    duration_minutes: typeof v.duration_minutes === "number" && Number.isFinite(v.duration_minutes) ? Math.round(v.duration_minutes) : null,
-    available: true,
-    sort_order: typeof v.sort_order === "number" ? Math.round(v.sort_order) : index,
-  };
-}
-
-function stringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter(Boolean);
-}
+function json(value: unknown, status=200) { return new Response(JSON.stringify(value), { status, headers: { ...CORS, "Content-Type": "application/json" } }); }
