@@ -260,7 +260,7 @@ returns void
 language sql
 security invoker
 set search_path = public, pg_temp
-as $
+as $function$
   update public.customers
   set
     visit_count = visit_count + 1,
@@ -271,7 +271,7 @@ as $
       coalesce(lifetime_spend_cents, 0) + greatest(p_amount_cents, 0)
     )
   where id = p_customer_id;
-$;
+$function$;
 
 create or replace function public.adjust_customer_lifetime_spend(
   p_customer_id uuid,
@@ -281,14 +281,14 @@ returns void
 language sql
 security invoker
 set search_path = public, pg_temp
-as $
+as $function$
   update public.customers
   set lifetime_spend_cents = greatest(
     0,
     coalesce(lifetime_spend_cents, 0) + p_delta_cents
   )
   where id = p_customer_id;
-$;
+$function$;
 
 revoke all on function public.record_pos_purchase(uuid, bigint, timestamptz)
   from public, anon, authenticated;
