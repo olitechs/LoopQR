@@ -316,6 +316,12 @@ export default function Login() {
               </>
             )}
           </p>
+          <p className="mt-4 text-center text-xs text-stone-500">
+            Platform administrator?{" "}
+            <a href="/super/login" className="font-semibold text-stone-700 underline-offset-4 hover:underline">
+              Sign in to platform admin
+            </a>
+          </p>
         </div>
 
         <p className="mt-5 text-center text-xs leading-5 text-stone-400">
