@@ -93,16 +93,18 @@ type DB = any;
 const GROWTH_LABEL = "Available on Growth";
 
 export async function getPlan(db: DB, planKey: PlanKey): Promise<PlanRow | null> {
-  const { data } = await db.from("plans").select("*").eq("key", planKey).maybeSingle() as Promise<{ data: PlanRow | null }>;
+  const result = await db.from("plans").select("*").eq("key", planKey).maybeSingle();
+  const data = (result as { data: PlanRow | null }).data;
   return data ?? null;
 }
 
 export async function getSubscription(db: DB, businessId: string): Promise<SubscriptionRow | null> {
-  const { data } = await db
+  const result = await db
     .from("subscriptions")
     .select("*")
     .eq("business_id", businessId)
-    .maybeSingle() as Promise<{ data: SubscriptionRow | null }>;
+    .maybeSingle();
+  const data = (result as { data: SubscriptionRow | null }).data;
   return data ?? null;
 }
 
@@ -116,7 +118,8 @@ export async function getCurrentUsage(db: DB, businessId: string): Promise<Usage
     .order("period_start", { ascending: false })
     .limit(1);
   if (sub?.current_period_start) query = query.lte("period_start", now);
-  const { data } = await query.maybeSingle() as Promise<{ data: UsageRow | null }>;
+  const result = await query.maybeSingle();
+  const data = (result as { data: UsageRow | null }).data;
   return data ?? null;
 }
 
