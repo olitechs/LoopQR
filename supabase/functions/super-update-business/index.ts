@@ -197,3 +197,9 @@ async function audit(
     console.error("platform_audit_log insert failed:", error.message);
   }
 }
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+}
