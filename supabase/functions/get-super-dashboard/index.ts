@@ -127,8 +127,8 @@ async function dashboard(db: ReturnType<typeof import("../_shared/service-role.t
     .filter((row) => {
       if (!needle) return true;
       return (
-        String(row.name ?? "").toLowerCase().includes(needle) ||
-        String(row.slug ?? "").toLowerCase().includes(needle) ||
+        String(row["name"] ?? "").toLowerCase().includes(needle) ||
+        String(row["slug"] ?? "").toLowerCase().includes(needle) ||
         String(row.plan_key ?? "").toLowerCase().includes(needle) ||
         String(row.status ?? "").toLowerCase().includes(needle)
       );
