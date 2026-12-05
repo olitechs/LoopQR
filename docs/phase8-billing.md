@@ -1,6 +1,6 @@
 # Phase 8 — Subscription billing (Stripe), plan limits, SMS credits
 
-Additive migration `supabase/migrations/20261217000000_phase8_billing.sql`. **No new paid service beyond Stripe**; messaging stays **mock/test mode**; no card data ever touches our code. Phase 6 design tokens unchanged; no looping animation; no new customer-facing features.
+Additive migration `supabase/migrations/20261217000001_phase8_billing.sql`. **No new paid service beyond Stripe**; messaging stays **mock/test mode**; no card data ever touches our code. Phase 6 design tokens unchanged; no looping animation; no new customer-facing features.
 
 ## Schema (RLS: members read own business; writes service-role only)
 
@@ -31,16 +31,7 @@ Server-side only. `assertEntitlement(db, businessId, feature, opts)`. `subscript
 - **`run-automations`**: `assertEntitlement(automations)`.
 - **Expired trial / canceled**: `customer_facing_allowed`. Customer-facing pages (landing `/b`, reward `/r`, redemption, review) **keep working 14 days**; printed QR codes never show errors. Then polite **"This offer is temporarily unavailable."** Automations pause immediately. Owner can log in, export, resubscribe. `customer-facing-status` public. `CustomerUnavailable`.
 - **Past_due**: keep working through grace.
-- **Owner can still export** even when `csv_export` feature on plan; `export-csv` owner + `csv_export`. Expired trial owner export remains (not `assertEntitlement` blocking owner export; `export-csv` checks `csv_export` feature. Hmm). *Note:* `export-csv` currently `assertEntitlement(csv_export)`. If canceled `subscriptionAllowsPaid` false -> blocked. Requirement says owner can still export data after expiry. **Need fix**: `export-csv` should not require `subscriptionAllowsPaid`. See below.
-
-### Fix export after expiry
-`export-csv` should allow owner + `csv_export` feature even if canceled. But `assertEntitlement` returns `not_entitled`. Requirement "After that, ... Owner can still log in, export data, and resubscribe." We need adjust `export-csv`: owner check + check plan `csv_export` only, not `subscriptionAllowsPaid`. Currently `assertEntitlement`. 
-
-We should implement `assertFeature` vs `assertEntitlement`. But not done. 
-```
-
-### Fix
-```
+- **Owner export after expiry**: `export-csv` requires the owner role plus the `csv_export` plan feature. It intentionally does **not** require an active subscription, so owners can still export data after trial expiry or cancellation.
 
 ## Dashboard Billing tab `/dashboard/billing`
 Current plan, status plain language, renewal, trial countdown, SMS used/included bar + topups 500/1k/2.5k, plan comparison monthly/yearly + saving, Upgrade/Change plan, Manage billing/Portal, invoices link, trial banner days left on dashboard. `get-billing`, `billingApi`.
@@ -50,6 +41,15 @@ All businesses, plan, status, **MRR**, SMS usage, **trial conversions**, search.
 
 ## Security
 Stripe signature, constant-time, secrets only Supabase (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*`, `SITE_URL`). No `VITE_*` Stripe. No card data. No secrets committed. Messaging mock. `service_role` writes. `customer_facing_allowed` doesn't leak.
+
+## Migration ordering
+
+The Phase 8 migration file was renamed from `20261217000000_phase8_billing.sql`
+to `20261217000001_phase8_billing.sql` to remove a duplicate version prefix. The
+migration is idempotent (`if not exists`, `on conflict do nothing`, `create or
+replace`), so a project that already applied the old version can run
+`supabase db push` safely; the CLI may note that the old version is no longer in
+the repo.
 
 ## Deploy
 ```bash

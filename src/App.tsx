@@ -9,6 +9,7 @@ import { SoundProvider } from "@/lib/sound";
 import { queryClient } from "@/lib/queryClient";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
+import SuperAdminGuard from "@/components/SuperAdminGuard";
 
 import CustomerLanding from "@/pages/CustomerLanding";
 import FeedbackPage from "@/pages/Feedback";
@@ -33,6 +34,16 @@ const Referrals = lazy(() => import("@/pages/dashboard/Referrals"));
 const Platform = lazy(() => import("@/pages/Platform"));
 const GuestDashboard = lazy(() => import("@/pages/GuestDashboard"));
 const PlatformImpersonate = lazy(() => import("@/pages/PlatformImpersonate"));
+
+const SuperLogin = lazy(() => import("@/pages/super/SuperLogin"));
+const SuperLayout = lazy(() => import("@/pages/super/SuperLayout"));
+const SuperDashboard = lazy(() => import("@/pages/super/SuperDashboard"));
+const SuperBusinesses = lazy(() => import("@/pages/super/SuperBusinesses"));
+const SuperBusinessDetail = lazy(() => import("@/pages/super/SuperBusinessDetail"));
+const SuperPlans = lazy(() => import("@/pages/super/SuperPlans"));
+const SuperInvoices = lazy(() => import("@/pages/super/SuperInvoices"));
+const SuperMessaging = lazy(() => import("@/pages/super/SuperMessaging"));
+const SuperAuditLog = lazy(() => import("@/pages/super/SuperAuditLog"));
 
 function RouteFallback() {
   return (
@@ -81,6 +92,33 @@ export default function App() {
                     </Suspense>
                   }
                 />
+                <Route
+                  path="/super/login"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <SuperLogin />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/super"
+                  element={
+                    <SuperAdminGuard>
+                      <Suspense fallback={<DashboardFallback />}>
+                        <SuperLayout />
+                      </Suspense>
+                    </SuperAdminGuard>
+                  }
+                >
+                  <Route index element={<DashboardElement><SuperDashboard /></DashboardElement>} />
+                  <Route path="businesses" element={<DashboardElement><SuperBusinesses /></DashboardElement>} />
+                  <Route path="businesses/:businessId" element={<DashboardElement><SuperBusinessDetail /></DashboardElement>} />
+                  <Route path="plans" element={<DashboardElement><SuperPlans /></DashboardElement>} />
+                  <Route path="invoices" element={<DashboardElement><SuperInvoices /></DashboardElement>} />
+                  <Route path="messaging" element={<DashboardElement><SuperMessaging /></DashboardElement>} />
+                  <Route path="audit" element={<DashboardElement><SuperAuditLog /></DashboardElement>} />
+                </Route>
+
                 <Route element={<RequireAuth />}>
                   <Route path="/platform" element={<Suspense fallback={<RouteFallback />}><Platform /></Suspense>} />
                   <Route path="/platform/impersonate/:businessId" element={<Suspense fallback={<RouteFallback />}><PlatformImpersonate /></Suspense>} />
