@@ -15,7 +15,92 @@ billing schema** instead of creating a parallel billing system.
 - The existing `/platform` read-only view is kept and remains available from the
   super-admin sidebar.
 
-Bootstrap the first super admin:
+Bootstrap the first super admin. Pick one method.
+
+### Option A — create or reset the login with the script
+
+The script needs the **service-role key** (server-side only, never commit it):
+
+```bash
+# PowerShell
+$env:SUPABASE_URL="https://YOUR-PROJECT.supabase.co"
+$env:SUPABASE_SERVICE_ROLE_KEY="eyJ..."
+npm run admin:create -- --email admin@example.com --password "YOUR-PASSWORD" --name "Platform Admin"
+```
+
+```bash
+# bash
+SUPABASE_URL="https://YOUR-PROJECT.supabase.co" \
+SUPABASE_SERVICE_ROLE_KEY="eyJ..." \
+npm run admin:create -- --email admin@example.com --password "YOUR-PASSWORD" --name "Platform Admin"
+```
+
+It creates a confirmed email/password auth user (or resets the password of an
+existing one) and sets `profiles.is_platform_admin = true`. Then sign in at
+`/super/login`.
+
+### Option B — Supabase Dashboard
+
+1. **Authentication → Users → Add user**: enter the email and password, and
+   mark the email as confirmed.
+2. Run the SQL below in the **SQL Editor**.
+
+### Option C — SQL Editor only
+
+This creates a confirmed auth user, its email identity, and the platform-admin
+profile in one paste. Run it as the project owner in the Supabase SQL Editor.
+
+```sql
+do $$
+declare
+  v_email text := 'you@example.com';
+  v_password text := 'YOUR-PASSWORD';
+  v_name text := 'Platform Admin';
+  v_user_id uuid;
+begin
+  select id into v_user_id from auth.users where email = v_email;
+
+  if v_user_id is null then
+    v_user_id := gen_random_uuid();
+
+    insert into auth.users (
+      instance_id, id, aud, role, email, encrypted_password,
+      email_confirmed_at, created_at, updated_at,
+      raw_app_meta_data, raw_user_meta_data
+    ) values (
+      '00000000-0000-0000-0000-000000000000', v_user_id,
+      'authenticated', 'authenticated', v_email,
+      crypt(v_password, gen_salt('bf')),
+      now(), now(), now(),
+      '{"provider":"email","providers":["email"]}'::jsonb,
+      jsonb_build_object('display_name', v_name)
+    );
+
+    insert into auth.identities (
+      id, user_id, provider_id, identity_data, provider,
+      last_sign_in_at, created_at, updated_at
+    ) values (
+      gen_random_uuid(), v_user_id, v_user_id::text,
+      jsonb_build_object('sub', v_user_id::text, 'email', v_email),
+      'email', now(), now(), now()
+    );
+  else
+    update auth.users
+    set encrypted_password = crypt(v_password, gen_salt('bf')),
+        email_confirmed_at = coalesce(email_confirmed_at, now()),
+        updated_at = now()
+    where id = v_user_id;
+  end if;
+
+  insert into public.profiles (id, display_name, is_platform_admin)
+  values (v_user_id, v_name, true)
+  on conflict (id) do update
+    set is_platform_admin = true,
+        display_name = coalesce(public.profiles.display_name, excluded.display_name);
+end $$;
+```
+
+If the email already exists and you only need to grant access, this is enough:
 
 ```sql
 update public.profiles

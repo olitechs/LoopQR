@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "hash-pin": "node scripts/hash-staff-pin.mjs",
+    "admin:create": "node scripts/create-platform-admin.mjs",
     "check:edge": "node scripts/check-edge-functions.mjs",
     "test:pos": "node --test tests/pos-providers.test.mjs",
     "check": "npm run build && npm run check:edge && npm run test:pos"
