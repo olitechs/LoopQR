@@ -101,7 +101,7 @@ async function dashboard(db: ReturnType<typeof import("../_shared/service-role.t
   }
 
   const needle = search.trim().toLowerCase();
-  const rows = ((bizRes.data ?? []) as Array<Record<string, unknown>>)
+  const rows: Array<Record<string, unknown> & { sms_sent: number; suspended?: boolean }> = ((bizRes.data ?? []) as Array<Record<string, unknown>>)
     .map((biz) => {
       const id = String(biz.id);
       const sub = subByBusiness.get(id) ?? null;
