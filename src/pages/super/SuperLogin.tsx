@@ -16,7 +16,7 @@ function friendly(message: string): string {
 }
 
 export default function SuperLogin() {
-  const { loading, session, isPlatformAdmin, signOut } = useAuth();
+  const { loading, session, isPlatformAdmin, signOut, refresh } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? "/super";
@@ -51,14 +51,21 @@ export default function SuperLogin() {
       });
       if (authError) throw authError;
 
-      const { data: userData } = await supabase.auth.getUser();
+      // Refresh the shared auth context before leaving the login route. This
+      // prevents the protected /super route from briefly seeing a stale
+      // non-admin profile while AuthProvider is still loading the new session.
+      await refresh();
+
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
       if (!userData.user) throw new Error("Could not verify this session.");
 
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("is_platform_admin")
         .eq("id", userData.user.id)
         .maybeSingle<{ is_platform_admin: boolean }>();
+      if (profileError) throw profileError;
 
       if (!profile?.is_platform_admin) {
         await signOut();
