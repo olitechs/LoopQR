@@ -81,11 +81,14 @@ async function readonlyBusiness(db: ReturnType<typeof import("../_shared/service
 }
 
 function mrrCents(
-  sub: { status: string; plan_key: string; current_period_start: string | null; current_period_end: string | null } | null,
+  sub: { status: string; plan_key: string; trial_ends_at: string | null; current_period_start: string | null; current_period_end: string | null } | null,
   plan: { price_monthly_cents: number; price_yearly_cents: number } | null,
 ): number {
   if (!sub || !plan) return 0;
-  if (sub.status !== "active" && sub.status !== "past_due") return 0; // trialing not MRR
+  if (sub.status !== "active" && sub.status !== "past_due") return 0;
+  // An active subscription record can still be in its trial window. Do not count
+  // trial accounts as recurring revenue until the trial has actually ended.
+  if (sub.trial_ends_at && Date.parse(sub.trial_ends_at) > Date.now()) return 0;
   const start = sub.current_period_start ? Date.parse(sub.current_period_start) : NaN;
   const end = sub.current_period_end ? Date.parse(sub.current_period_end) : NaN;
   const periodDays = Number.isFinite(start) && Number.isFinite(end) ? (end - start) / 86400000 : 31;
