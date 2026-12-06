@@ -6,9 +6,10 @@ import {
   UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react";
+import { NavLink } from "react-router-dom";
 
 import { contrastRatio, normalizeHexColor, readableTextColor } from "@/lib/color";
-import type { GuestTab } from "@/lib/guest";
+import { guestTabPath as guestTabHref, type GuestTab } from "@/lib/guest";
 
 export type { GuestTab };
 
@@ -21,15 +22,17 @@ const TABS: Array<{ id: GuestTab; label: string; icon: LucideIcon }> = [
 ];
 
 export function GuestBottomNav({
+  token,
   active,
-  onChange,
   brandColor,
   cartCount,
+  onNavigate,
 }: {
+  token: string;
   active: GuestTab;
-  onChange: (tab: GuestTab) => void;
   brandColor: string;
   cartCount: number;
+  onNavigate?: (tab: GuestTab) => void;
 }) {
   const color = normalizeHexColor(brandColor);
   const badgeText = readableTextColor(color);
@@ -45,10 +48,11 @@ export function GuestBottomNav({
           const Icon = tab.icon;
           const isActive = active === tab.id;
           return (
-            <button
+            <NavLink
               key={tab.id}
-              type="button"
-              onClick={() => onChange(tab.id)}
+              to={guestTabHref(token, tab.id)}
+              end={tab.id === "home"}
+              onClick={() => onNavigate?.(tab.id)}
               aria-current={isActive ? "page" : undefined}
               className={
                 "relative flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 " +
@@ -81,7 +85,7 @@ export function GuestBottomNav({
                   aria-hidden="true"
                 />
               ) : null}
-            </button>
+            </NavLink>
           );
         })}
       </div>

@@ -38,7 +38,12 @@ type GuestConciergeProps = {
 };
 
 const STARTER_CHIPS: Record<string, string[]> = {
-  restaurant: ["What's popular?", "Vegetarian options", "Any allergies?"],
+  restaurant: [
+    "What's popular?",
+    "Vegetarian options",
+    "Any allergies?",
+    "Things to do nearby",
+  ],
   boutique: ["Gift ideas", "What's new?", "What goes with this?"],
   service: ["Which service do I need?", "How long does it take?", "What's available?"],
 };

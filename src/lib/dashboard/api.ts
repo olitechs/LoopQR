@@ -659,6 +659,40 @@ export async function updateBusinessSettings(
   }
 }
 
+/**
+ * Read the guest-facing WhatsApp number. Kept separate from the shared auth
+ * business query so an older database without the column still boots normally.
+ */
+export async function getBusinessWhatsApp(
+  businessId: string,
+): Promise<string | null> {
+  const { data, error } = await client()
+    .from("businesses")
+    .select("whatsapp_number")
+    .eq("id", businessId)
+    .maybeSingle();
+  if (error) {
+    return null;
+  }
+  return (
+    (data as { whatsapp_number?: string | null } | null)?.whatsapp_number ??
+    null
+  );
+}
+
+export async function updateBusinessWhatsApp(
+  businessId: string,
+  value: string | null,
+): Promise<void> {
+  const { error } = await client()
+    .from("businesses")
+    .update({ whatsapp_number: value })
+    .eq("id", businessId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 async function resizeImage(file: File, maxSize = 512): Promise<Blob> {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
     throw new Error("Choose a PNG, JPEG, or WebP image.");

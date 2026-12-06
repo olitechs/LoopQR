@@ -1,24 +1,33 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
+import {
+  Outlet,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
 import { toast } from "sonner";
 
 import { GuestBottomNav } from "@/components/guest/GuestBottomNav";
-import { GuestCard } from "@/components/guest/GuestCard";
-import { GuestConcierge } from "@/components/guest/GuestConcierge";
 import { GuestHeader } from "@/components/guest/GuestHeader";
-import { GuestHome } from "@/components/guest/GuestHome";
-import { GuestMenu } from "@/components/guest/GuestMenu";
-import { GuestOrder } from "@/components/guest/GuestOrder";
 import { normalizeHexColor } from "@/lib/color";
 import {
   GuestApiError,
   buildOrderNote,
+  buildWhatsAppHref,
   buildWhatsAppOrderText,
   createGuestSessionId,
   fetchGuestCatalog,
   fetchGuestDashboard,
   formatMemberSince,
+  guestTabPath,
   orderTotal,
   submitGuestOrder,
   type GuestCatalog,
@@ -31,8 +40,57 @@ import {
 } from "@/lib/guest";
 import { useSound } from "@/lib/sound";
 
-export default function GuestDashboard() {
-  const { token } = useParams<{ token: string }>();
+export type GuestContextValue = {
+  token: string;
+  data: GuestDashboardData;
+  brandColor: string;
+  catalog: GuestCatalog | null;
+  catalogLoading: boolean;
+  catalogError: string | null;
+  reloadCatalog: () => void;
+  cart: GuestOrderLine[];
+  cartQtyById: Record<string, number>;
+  cartCount: number;
+  addItem: (item: GuestCatalogItem) => void;
+  setQty: (itemId: string, qty: number) => void;
+  orderType: GuestOrderType;
+  setOrderType: (value: GuestOrderType) => void;
+  name: string;
+  setName: (value: string) => void;
+  note: string;
+  setNote: (value: string) => void;
+  submitting: boolean;
+  orderError: string | null;
+  receipt: GuestOrderReceipt | null;
+  submitOrder: () => void;
+  shareWhatsApp: () => void;
+  dismissReceipt: () => void;
+  sessionId: string;
+  navigateTab: (tab: GuestTab) => void;
+};
+
+const GuestContext = createContext<GuestContextValue | null>(null);
+
+export function useGuest(): GuestContextValue {
+  const value = useContext(GuestContext);
+  if (!value) {
+    throw new Error("useGuest must be used inside GuestLayout");
+  }
+  return value;
+}
+
+function tabFromPath(pathname: string): GuestTab {
+  if (/\/menu\/?$/.test(pathname)) return "menu";
+  if (/\/order\/?$/.test(pathname)) return "order";
+  if (/\/concierge\/?$/.test(pathname)) return "ai";
+  if (/\/card\/?$/.test(pathname)) return "card";
+  return "home";
+}
+
+export default function GuestLayout() {
+  const { token = "" } = useParams<{ token: string }>();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { play } = useSound();
 
   const [data, setData] = useState<GuestDashboardData | null>(null);
@@ -44,7 +102,6 @@ export default function GuestDashboard() {
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<GuestTab>("home");
   const [cart, setCart] = useState<GuestOrderLine[]>([]);
   const [orderType, setOrderType] = useState<GuestOrderType>("takeaway");
   const [name, setName] = useState("");
@@ -53,6 +110,8 @@ export default function GuestDashboard() {
   const [orderError, setOrderError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<GuestOrderReceipt | null>(null);
   const [sessionId] = useState(createGuestSessionId);
+
+  const activeTab = tabFromPath(location.pathname);
 
   useEffect(() => {
     if (!token) {
@@ -139,12 +198,17 @@ export default function GuestDashboard() {
     };
   }, [data]);
 
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [location.pathname]);
+
   const cartQtyById = useMemo<Record<string, number>>(
     () =>
-      Object.fromEntries(cart.map((line) => [line.item_id, line.qty])) as Record<
-        string,
-        number
-      >,
+      Object.fromEntries(
+        cart.map((line) => [line.item_id, line.qty]),
+      ) as Record<string, number>,
     [cart],
   );
   const cartCount = useMemo(
@@ -152,12 +216,12 @@ export default function GuestDashboard() {
     [cart],
   );
 
-  function changeTab(tab: GuestTab) {
-    setActiveTab(tab);
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  }
+  const navigateTab = useCallback(
+    (tab: GuestTab) => {
+      navigate(guestTabPath(token, tab));
+    },
+    [navigate, token],
+  );
 
   function addItem(item: GuestCatalogItem) {
     if (catalog && catalog.allow_ordering === false) {
@@ -214,6 +278,9 @@ export default function GuestDashboard() {
         sessionId,
         lines: cart,
         note: orderNote,
+        customerName: name,
+        orderType,
+        customerToken: token,
       });
       const fallbackTotal = orderTotal(cart);
       setReceipt({
@@ -227,6 +294,7 @@ export default function GuestDashboard() {
             : fallbackTotal.totalCents,
         currency: result.currency || fallbackTotal.currency,
         note: note.trim(),
+        whatsappUrl: result.whatsapp_url ?? null,
       });
       setCart([]);
       setNote("");
@@ -248,11 +316,10 @@ export default function GuestDashboard() {
   function handleShareWhatsApp() {
     if (!receipt) return;
     const text = buildWhatsAppOrderText(receipt);
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(text)}`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+    const href =
+      receipt.whatsappUrl ||
+      buildWhatsAppHref(catalog?.whatsapp_number, text);
+    window.open(href, "_blank", "noopener,noreferrer");
   }
 
   if (loading) {
@@ -271,7 +338,8 @@ export default function GuestDashboard() {
   }
 
   if (error || !data) {
-    const isMissingCard = errorStatus === 404 || errorStatus === 401 || errorStatus === 400;
+    const isMissingCard =
+      errorStatus === 404 || errorStatus === 401 || errorStatus === 400;
     return (
       <div className="flex min-h-[100svh] flex-col items-center justify-center gap-3 bg-stone-50 px-6 text-center">
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-stone-100 text-stone-500">
@@ -340,88 +408,64 @@ export default function GuestDashboard() {
     }
   })();
 
+  const context: GuestContextValue = {
+    token,
+    data,
+    brandColor,
+    catalog,
+    catalogLoading,
+    catalogError,
+    reloadCatalog: () => {
+      if (data) void loadCatalog(data.business.slug);
+    },
+    cart,
+    cartQtyById,
+    cartCount,
+    addItem,
+    setQty,
+    orderType,
+    setOrderType,
+    name,
+    setName,
+    note,
+    setNote,
+    submitting,
+    orderError,
+    receipt,
+    submitOrder: () => void handleSubmit(),
+    shareWhatsApp: handleShareWhatsApp,
+    dismissReceipt: () => {
+      setReceipt(null);
+      setOrderError(null);
+      navigateTab("menu");
+    },
+    sessionId,
+    navigateTab,
+  };
+
   return (
-    <div className="min-h-[100svh] bg-stone-100">
-      <div className="mx-auto flex min-h-[100svh] w-full max-w-md flex-col bg-stone-50 sm:shadow-phone">
-        <GuestHeader
-          business={business}
-          title={header.title}
-          subtitle={header.subtitle}
-          eyebrow={header.eyebrow}
-        />
+    <GuestContext.Provider value={context}>
+      <div className="min-h-[100svh] bg-stone-100">
+        <div className="mx-auto flex min-h-[100svh] w-full max-w-md flex-col bg-stone-50 sm:shadow-phone">
+          <GuestHeader
+            business={business}
+            title={header.title}
+            subtitle={header.subtitle}
+            eyebrow={header.eyebrow}
+          />
 
-        <main className="flex-1 px-4 pb-28 pt-4">
-          <div hidden={activeTab !== "home"}>
-            <GuestHome data={data} onNavigate={changeTab} />
-          </div>
+          <main className="flex-1 px-4 pb-28 pt-4">
+            <Outlet />
+          </main>
 
-          <div hidden={activeTab !== "menu"}>
-            <GuestMenu
-              catalog={catalog}
-              loading={catalogLoading || (!catalog && !catalogError)}
-              error={catalogError}
-              brandColor={brandColor}
-              cart={cartQtyById}
-              onAdd={addItem}
-              onRetry={() => void loadCatalog(business.slug)}
-              onAsk={() => changeTab("ai")}
-            />
-          </div>
-
-          <div hidden={activeTab !== "order"}>
-            <GuestOrder
-              catalog={catalog}
-              businessName={business.name}
-              brandColor={brandColor}
-              lines={cart}
-              orderType={orderType}
-              name={name}
-              note={note}
-              submitting={submitting}
-              error={orderError}
-              receipt={receipt}
-              onSetOrderType={setOrderType}
-              onSetName={setName}
-              onSetNote={setNote}
-              onSetQty={setQty}
-              onSubmit={() => void handleSubmit()}
-              onBrowseMenu={() => changeTab("menu")}
-              onShareWhatsApp={handleShareWhatsApp}
-              onDismissReceipt={() => {
-                setReceipt(null);
-                setOrderError(null);
-                changeTab("menu");
-              }}
-            />
-          </div>
-
-          <div hidden={activeTab !== "ai"}>
-            <GuestConcierge
-              catalog={catalog}
-              businessSlug={business.slug}
-              businessName={business.name}
-              customerFirstName={customer.firstName}
-              brandColor={brandColor}
-              sessionId={sessionId}
-              catalogError={catalogError}
-              active={activeTab === "ai"}
-              onAdd={addItem}
-              onBrowseMenu={() => changeTab("menu")}
-            />
-          </div>
-
-          <div hidden={activeTab !== "card"}>
-            <GuestCard data={data} />
-          </div>
-        </main>
-
-        <GuestBottomNav
-          active={activeTab}
-          onChange={changeTab}
-          brandColor={business.brand_color}
-          cartCount={cartCount}
-        />
+          <GuestBottomNav
+            token={token}
+            active={activeTab}
+            brandColor={business.brand_color}
+            cartCount={cartCount}
+          />
+        </div>
       </div>
-    </div>
+    </GuestContext.Provider>
   );
 }

@@ -29,10 +29,17 @@ const QrCodes = lazy(() => import("@/pages/dashboard/QrCodes"));
 const DashboardSettings = lazy(() => import("@/pages/dashboard/Settings"));
 const Billing = lazy(() => import("@/pages/dashboard/Billing"));
 const Assistant = lazy(() => import("@/pages/dashboard/Assistant"));
+const Orders = lazy(() => import("@/pages/dashboard/Orders"));
+const Menu = lazy(() => import("@/pages/dashboard/Menu"));
 const Referrals = lazy(() => import("@/pages/dashboard/Referrals"));
 
 const Platform = lazy(() => import("@/pages/Platform"));
-const GuestDashboard = lazy(() => import("@/pages/GuestDashboard"));
+const GuestLayout = lazy(() => import("@/pages/guest/GuestLayout"));
+const GuestHomePage = lazy(() => import("@/pages/guest/GuestHomePage"));
+const GuestMenuPage = lazy(() => import("@/pages/guest/GuestMenuPage"));
+const GuestOrderPage = lazy(() => import("@/pages/guest/GuestOrderPage"));
+const GuestConciergePage = lazy(() => import("@/pages/guest/GuestConciergePage"));
+const GuestCardPage = lazy(() => import("@/pages/guest/GuestCardPage"));
 const PlatformImpersonate = lazy(() => import("@/pages/PlatformImpersonate"));
 
 const SuperLogin = lazy(() => import("@/pages/super/SuperLogin"));
@@ -139,10 +146,60 @@ export default function App() {
                     <Route path="settings" element={<DashboardElement><DashboardSettings /></DashboardElement>} />
                     <Route path="billing" element={<DashboardElement><Billing /></DashboardElement>} />
                     <Route path="assistant" element={<DashboardElement><Assistant /></DashboardElement>} />
+                    <Route path="orders" element={<DashboardElement><Orders /></DashboardElement>} />
+                    <Route path="menu" element={<DashboardElement><Menu /></DashboardElement>} />
                     <Route path="referrals" element={<DashboardElement><Referrals /></DashboardElement>} />
                   </Route>
                 </Route>
-                <Route path="/me/:token" element={<Suspense fallback={<RouteFallback />}><GuestDashboard /></Suspense>} />
+                <Route
+                  path="/me/:token"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <GuestLayout />
+                    </Suspense>
+                  }
+                >
+                  <Route
+                    index
+                    element={
+                      <Suspense fallback={null}>
+                        <GuestHomePage />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="menu"
+                    element={
+                      <Suspense fallback={null}>
+                        <GuestMenuPage />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="order"
+                    element={
+                      <Suspense fallback={null}>
+                        <GuestOrderPage />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="concierge"
+                    element={
+                      <Suspense fallback={null}>
+                        <GuestConciergePage />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="card"
+                    element={
+                      <Suspense fallback={null}>
+                        <GuestCardPage />
+                      </Suspense>
+                    }
+                  />
+                </Route>
                 <Route
                   path="/b/:slug"
                   element={

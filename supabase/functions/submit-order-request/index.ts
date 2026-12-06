@@ -25,6 +25,8 @@ const schema = z.object({
   business_id: z.string().uuid().optional(),
   session_id: z.string().max(100).optional(),
   customer_token: z.string().max(200).optional(),
+  customer_name: z.string().max(80).optional().nullable(),
+  order_type: z.enum(["takeaway", "dine_in", "dine-in"]).optional().nullable(),
   items: z.array(itemSchema).min(1).max(50),
   note: z.string().max(1000).optional().nullable(),
   // honeypot: real users leave empty
@@ -68,7 +70,7 @@ Deno.serve(async (req: Request) => {
   // resolve business
   const { data: business } = await db
     .from("businesses")
-    .select("id, name, slug, business_type")
+    .select("id, name, slug, business_type, whatsapp_number")
     .eq("slug", parsed.business_slug)
     .limit(1)
     .maybeSingle();
@@ -107,6 +109,12 @@ Deno.serve(async (req: Request) => {
   }
 
   const customerId = await resolveCustomerId(db, business.id, parsed.customer_token);
+  const orderType =
+    parsed.order_type === "dine-in" || parsed.order_type === "dine_in"
+      ? "dine_in"
+      : parsed.order_type === "takeaway"
+        ? "takeaway"
+        : null;
 
   const { data: created, error } = await db
     .from("order_requests")
@@ -114,9 +122,14 @@ Deno.serve(async (req: Request) => {
       business_id: business.id,
       customer_id: customerId,
       session_id: parsed.session_id ?? null,
+      customer_name: parsed.customer_name?.trim() || null,
+      order_type: orderType,
       items: lineItems,
+      subtotal_cents: totalCents,
+      currency,
       note: parsed.note ?? null,
       status: "new",
+      whatsapp_sent: false,
       created_at: new Date().toISOString(),
     })
     .select("id, created_at")
@@ -126,8 +139,38 @@ Deno.serve(async (req: Request) => {
     return json({ error: "create_failed", message: "Couldn't send your order. Please try again." }, 500);
   }
 
+  const orderRef = created.id.slice(0, 8).toUpperCase();
+  const orderTypeLabel = orderType === "dine_in" ? "Dine-in" : orderType === "takeaway" ? "Takeaway" : "Order";
+  const messageLines = [
+    `*New ${orderTypeLabel} Order*`,
+    parsed.customer_name ? `From: ${parsed.customer_name}` : "",
+    `Order ID: ${orderRef}`,
+    "",
+    "*Items:*",
+    ...lineItems.map(
+      (line) =>
+        `• ${line.qty}× ${line.name} — ${currency} ${((line.price_cents ?? 0) * line.qty).toFixed(0)}`,
+    ),
+    "",
+    `*Total: ${currency} ${totalCents.toFixed(0)}*`,
+    parsed.note ? `\nNotes: ${parsed.note}` : "",
+  ].filter((line) => line !== "");
+  const whatsappNumber = String(business.whatsapp_number ?? "").replace(/\D/g, "");
+  const whatsappUrl = whatsappNumber
+    ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(messageLines.join("\n"))}`
+    : null;
+
+  // Mark the row as sent when we created a deep link for the business number.
+  if (whatsappNumber) {
+    await db.from("order_requests").update({ whatsapp_sent: true }).eq("id", created.id);
+  }
+
   // Notify owner through MessagingProvider (best-effort).
-  await notifyOwner(db, business, `New order request #${created.id}: ${lineItems.map((i) => `${i.qty}x ${i.name}`).join(", ")}`);
+  await notifyOwner(
+    db,
+    business,
+    `New order request #${orderRef}${parsed.customer_name ? ` from ${parsed.customer_name}` : ""}: ${lineItems.map((i) => `${i.qty}x ${i.name}`).join(", ")}`,
+  );
 
   return json({
     ok: true,
@@ -136,6 +179,7 @@ Deno.serve(async (req: Request) => {
     total_cents: totalCents,
     currency,
     items: lineItems,
+    whatsapp_url: whatsappUrl,
     confirmation: "Show this to our team.",
   });
 });
@@ -158,13 +202,13 @@ async function resolveCustomerId(
   if (!customerToken) {
     return null;
   }
-  // customer_token maps to a customer via a secure lookup; do not trust client ids.
+  // customer_token is the guest dashboard token; never trust client ids.
   try {
     const { data } = await db
       .from("customers")
       .select("id")
       .eq("business_id", businessId)
-      .eq("phone", customerToken)
+      .eq("dashboard_token", customerToken)
       .limit(1)
       .maybeSingle();
     return data?.id ?? null;

@@ -25,21 +25,23 @@ Deno.serve(async (req: Request) => {
   if (!slug) return json({ error: "missing_business" }, 400);
 
   const db = createServiceRoleClient();
-  const { data: business } = await db.from("businesses").select("id, business_type, name").eq("slug", slug).limit(1).maybeSingle();
+  const { data: business } = await db.from("businesses").select("id, slug, business_type, name, whatsapp_number").eq("slug", slug).limit(1).maybeSingle();
   if (!business) return json({ error: "business_not_found" }, 404);
 
   const { data: settings } = await db.from("assistant_settings").select("enabled, assistant_name, greeting, allow_ordering").eq("business_id", business.id).maybeSingle();
   const { data: items } = await db
     .from("catalog_items")
-    .select("id, category, name, description, price_cents, currency, tags, allergens, duration_minutes, available")
+    .select("id, category, name, description, price_cents, currency, tags, allergens, duration_minutes, available, image_url, featured")
     .eq("business_id", business.id)
     .eq("available", true)
     .order("sort_order", { ascending: true })
     .limit(500);
 
   return json({
+    business_slug: business.slug ?? slug,
     business_type: business.business_type ?? "restaurant",
     business_name: business.name ?? "",
+    whatsapp_number: business.whatsapp_number ?? null,
     enabled: settings?.enabled === true,
     assistant_name: settings?.assistant_name ?? "Menu assistant",
     greeting: settings?.greeting ?? null,
@@ -54,6 +56,8 @@ Deno.serve(async (req: Request) => {
       tags: Array.isArray(it.tags) ? it.tags : [],
       allergens: Array.isArray(it.allergens) ? it.allergens : [],
       duration_minutes: typeof it.duration_minutes === "number" ? it.duration_minutes : null,
+      image_url: it.image_url ?? null,
+      featured: it.featured === true,
     })),
   });
 });

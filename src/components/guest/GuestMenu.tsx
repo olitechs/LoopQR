@@ -60,9 +60,18 @@ function ItemRow({
 
   return (
     <li className="flex items-start gap-3 rounded-2xl border border-stone-200 bg-white p-3 shadow-card">
-      <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-500">
-        <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
-      </span>
+      {item.image_url ? (
+        <img
+          src={item.image_url}
+          alt=""
+          loading="lazy"
+          className="mt-0.5 h-14 w-14 shrink-0 rounded-xl object-cover"
+        />
+      ) : (
+        <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-500">
+          <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
+        </span>
+      )}
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-stone-950">{item.name}</p>
         {item.description ? (
@@ -151,15 +160,20 @@ export function GuestMenu({
     });
   }, [items, query, category]);
 
-  const popular = useMemo(
-    () =>
-      items
-        .filter((item) =>
-          item.tags.some((tag) => POPULAR_PATTERN.test(tag)),
-        )
-        .slice(0, 4),
-    [items],
-  );
+  const popular = useMemo(() => {
+    const featured = items.filter((item) => item.featured);
+    const byTag = items.filter((item) =>
+      item.tags.some((tag) => POPULAR_PATTERN.test(tag)),
+    );
+    const seen = new Set<string>();
+    return [...featured, ...byTag]
+      .filter((item) => {
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      })
+      .slice(0, 4);
+  }, [items]);
 
   const grouped = useMemo(() => groupByCategory(filtered), [filtered]);
   const ordering = catalog?.allow_ordering !== false;
@@ -317,7 +331,7 @@ export function GuestMenu({
               aria-hidden="true"
             />
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-400">
-              Popular today
+              Featured today
             </p>
           </div>
           <ul className="space-y-2">

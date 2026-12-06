@@ -60,11 +60,15 @@ export type GuestCatalogItem = {
   tags: string[];
   allergens: string[];
   duration_minutes: number | null;
+  image_url: string | null;
+  featured: boolean;
 };
 
 export type GuestCatalog = {
+  business_slug: string;
   business_type: "restaurant" | "boutique" | "service" | string;
   business_name: string;
+  whatsapp_number: string | null;
   enabled: boolean;
   assistant_name: string;
   greeting: string | null;
@@ -91,6 +95,7 @@ export type GuestOrderSubmission = {
     qty: number;
     price_cents: number | null;
   }>;
+  whatsapp_url?: string | null;
   confirmation?: string;
 };
 
@@ -102,6 +107,7 @@ export type GuestOrderReceipt = {
   totalCents: number;
   currency: string;
   note: string;
+  whatsappUrl?: string | null;
 };
 
 export type AssistantEvent =
@@ -206,13 +212,37 @@ export async function fetchGuestCatalog(
 
   const data = (await response.json()) as Partial<GuestCatalog>;
   return {
+    business_slug: data.business_slug ?? businessSlug,
     business_type: data.business_type ?? "restaurant",
     business_name: data.business_name ?? "",
+    whatsapp_number: data.whatsapp_number ?? null,
     enabled: data.enabled === true,
     assistant_name: data.assistant_name ?? "Concierge",
     greeting: data.greeting ?? null,
     allow_ordering: data.allow_ordering !== false,
-    items: Array.isArray(data.items) ? data.items : [],
+    items: Array.isArray(data.items)
+      ? data.items.map((item) => normalizeCatalogItem(item))
+      : [],
+  };
+}
+
+function normalizeCatalogItem(
+  item: Partial<GuestCatalogItem>,
+): GuestCatalogItem {
+  return {
+    id: String(item.id ?? ""),
+    category: item.category ?? null,
+    name: String(item.name ?? ""),
+    description: item.description ?? null,
+    price_cents:
+      typeof item.price_cents === "number" ? item.price_cents : null,
+    currency: item.currency ?? "USD",
+    tags: Array.isArray(item.tags) ? item.tags : [],
+    allergens: Array.isArray(item.allergens) ? item.allergens : [],
+    duration_minutes:
+      typeof item.duration_minutes === "number" ? item.duration_minutes : null,
+    image_url: item.image_url ?? null,
+    featured: item.featured === true,
   };
 }
 
@@ -221,6 +251,9 @@ export async function submitGuestOrder(input: {
   sessionId: string;
   lines: GuestOrderLine[];
   note: string;
+  customerName?: string;
+  orderType?: GuestOrderType;
+  customerToken?: string;
 }): Promise<GuestOrderSubmission> {
   const response = await fetch(functionUrl("submit-order-request"), {
     method: "POST",
@@ -228,6 +261,14 @@ export async function submitGuestOrder(input: {
     body: JSON.stringify({
       business_slug: input.businessSlug,
       session_id: input.sessionId,
+      customer_token: input.customerToken || undefined,
+      customer_name: input.customerName?.trim() || null,
+      order_type:
+        input.orderType === "dine-in"
+          ? "dine_in"
+          : input.orderType === "takeaway"
+            ? "takeaway"
+            : null,
       items: input.lines.map((line) => ({
         item_id: line.item_id,
         qty: line.qty,
@@ -430,4 +471,27 @@ export function orderTotal(
     totalCents += line.price_cents * line.qty;
   }
   return { totalCents, currency, hasUnpriced };
+}
+
+export function guestTabPath(token: string, tab: GuestTab): string {
+  const base = `/me/${encodeURIComponent(token)}`;
+  switch (tab) {
+    case "menu":
+      return `${base}/menu`;
+    case "order":
+      return `${base}/order`;
+    case "ai":
+      return `${base}/concierge`;
+    case "card":
+      return `${base}/card`;
+    case "home":
+    default:
+      return base;
+  }
+}
+
+export function buildWhatsAppHref(number: string | null | undefined, text: string): string {
+  const digits = (number ?? "").replace(/\D/g, "");
+  const base = digits ? `https://wa.me/${digits}` : "https://wa.me/";
+  return `${base}?text=${encodeURIComponent(text)}`;
 }

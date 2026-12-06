@@ -6,9 +6,11 @@ import {
   MessageSquareText,
   QrCode,
   Settings,
+  ShoppingBag,
   Sparkles,
   Star,
   Users,
+  UtensilsCrossed,
 } from "lucide-react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -21,6 +23,8 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { to: "/dashboard", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/dashboard/orders", label: "Orders", icon: ShoppingBag },
+  { to: "/dashboard/menu", label: "Menu", icon: UtensilsCrossed },
   { to: "/dashboard/customers", label: "Customers", icon: Users },
   { to: "/dashboard/rewards", label: "Rewards", icon: Gift },
   { to: "/dashboard/messages", label: "Messages", icon: MessageSquareText },
@@ -137,14 +141,14 @@ export function DashboardLayout() {
           <BusinessControl compact />
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:px-8 lg:pb-10">
+        <main className="mx-auto w-full max-w-[1440px] px-4 pb-40 pt-6 sm:px-6 sm:pt-8 lg:px-8 lg:pb-10">
           <TrialBanner />
           <Outlet />
         </main>
       </div>
 
       <nav aria-label="Dashboard" className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white lg:hidden">
-        <ul className="grid grid-cols-7">
+        <ul className="grid grid-cols-6">
           {TABS.map((tab) => <li key={tab.to}>
             <NavLink to={tab.to} end={tab.end} className={({ isActive }) => cn(
               "flex h-14 flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors",

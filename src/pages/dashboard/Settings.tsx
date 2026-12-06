@@ -27,12 +27,14 @@ import {
 } from "@/components/dashboard/ui";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useSound } from "@/lib/sound";import {
+  getBusinessWhatsApp,
   inviteManager,
   listCustomers,
   listTeam,
   removeTeamMember,
   updateStaffPin,
   updateBusinessSettings,
+  updateBusinessWhatsApp,
   uploadBusinessLogo,
 } from "@/lib/dashboard/api";
 import {
@@ -1073,8 +1075,20 @@ export default function DashboardSettings() {
   const [quietEnd, setQuietEnd] = useState(
     activeMembership?.business?.quiet_end ?? "09:00",
   );
+  const [whatsapp, setWhatsapp] = useState("");
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!businessId) return;
+    let alive = true;
+    void getBusinessWhatsApp(businessId).then((value) => {
+      if (alive) setWhatsapp(value ?? "");
+    });
+    return () => {
+      alive = false;
+    };
+  }, [businessId]);
 
   const color = normalizeHexColor(brandColor);
   const contrast = whiteTextContrast(color);
@@ -1096,6 +1110,15 @@ export default function DashboardSettings() {
       });
       play("success");
       toast.success("Settings saved");
+      try {
+        await updateBusinessWhatsApp(businessId, whatsapp.trim() || null);
+      } catch (caught) {
+        toast.error(
+          caught instanceof Error
+            ? caught.message
+            : "Could not save the WhatsApp number.",
+        );
+      }
     } catch (caught) {
       toast.error(
         caught instanceof Error ? caught.message : "Could not save settings.",
@@ -1179,6 +1202,22 @@ export default function DashboardSettings() {
               />
             </div>
           </Field>
+          <div className="sm:col-span-2">
+            <Field
+              label="WhatsApp number"
+              htmlFor="business-whatsapp"
+              hint="Guests use this to send menu orders on WhatsApp. Include the country code, e.g. +254 712 345 678."
+            >
+              <Input
+                id="business-whatsapp"
+                type="tel"
+                value={whatsapp}
+                onChange={(event) => setWhatsapp(event.target.value)}
+                placeholder="+254 712 345 678"
+                className="h-12"
+              />
+            </Field>
+          </div>
         </div>
         {contrast && !contrast.passesAA ? (
           <p

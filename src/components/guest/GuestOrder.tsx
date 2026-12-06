@@ -9,7 +9,6 @@ import {
   ShoppingBag,
   UtensilsCrossed,
 } from "lucide-react";
-
 import type {
   GuestCatalog,
   GuestOrderLine,
@@ -132,11 +131,11 @@ export function GuestOrder({
           className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
         >
           <MessageCircle className="h-4 w-4" aria-hidden="true" />
-          Share order on WhatsApp
+          Send order on WhatsApp
         </button>
         <p className="text-center text-[11px] leading-5 text-stone-400">
-          Opens WhatsApp with your order pre-filled. Choose the business chat to
-          send it.
+          Opens WhatsApp with your order pre-filled. Send it to the business to
+          confirm.
         </p>
 
         <button

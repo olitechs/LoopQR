@@ -14,6 +14,8 @@ export type CatalogItem = {
   duration_minutes: number | null;
   available: boolean;
   sort_order: number;
+  image_url: string | null;
+  featured: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -30,6 +32,8 @@ export type CatalogItemDraft = {
   duration_minutes: number | null;
   available: boolean;
   sort_order: number;
+  image_url?: string | null;
+  featured?: boolean;
 };
 
 export type AssistantSettings = {
@@ -59,13 +63,28 @@ export type AssistantMessage = {
   created_at: string;
 };
 
+export type OrderStatus =
+  | "new"
+  | "acknowledged"
+  | "done"
+  | "pending"
+  | "confirmed"
+  | "ready"
+  | "collected"
+  | "cancelled";
+
 export type OrderRequest = {
   id: string;
   business_id: string;
   session_id: string | null;
+  customer_name: string | null;
+  order_type: string | null;
   items: Array<{ item_id: string; name: string; qty: number; price_cents: number | null }>;
   note: string | null;
-  status: "new" | "acknowledged" | "done";
+  subtotal_cents: number | null;
+  currency: string | null;
+  whatsapp_sent: boolean;
+  status: OrderStatus;
   created_at: string;
 };
 
@@ -274,6 +293,24 @@ export async function listOrderRequests(businessId: string): Promise<OrderReques
 export async function updateOrderStatus(id: string, status: OrderRequest["status"]): Promise<void> {
   const { error } = await db().from("order_requests").update({ status }).eq("id", id);
   if (error) throw new Error(error.message);
+}
+
+export async function uploadMenuImage(businessId: string, file: File): Promise<string> {
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+    throw new Error("Choose a PNG, JPEG, or WebP image.");
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    throw new Error("Menu photos must be 2 MB or smaller.");
+  }
+  const extension =
+    file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  const path = `${businessId}/${crypto.randomUUID()}.${extension}`;
+  const { error } = await db()
+    .storage.from("menu-images")
+    .upload(path, file, { contentType: file.type, cacheControl: "3600" });
+  if (error) throw new Error(error.message);
+  const { data } = db().storage.from("menu-images").getPublicUrl(path);
+  return data.publicUrl;
 }
 
 export async function listBookingRequests(businessId: string): Promise<BookingRequest[]> {
