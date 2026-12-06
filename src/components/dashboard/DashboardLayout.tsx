@@ -9,6 +9,7 @@ import {
   ShoppingBag,
   Sparkles,
   Star,
+  TrendingUp,
   Users,
   UtensilsCrossed,
 } from "lucide-react";
@@ -33,6 +34,7 @@ const TABS = [
   { to: "/dashboard/settings", label: "Settings", icon: Settings },
   { to: "/dashboard/assistant", label: "Assistant", icon: Sparkles },
   { to: "/dashboard/referrals", label: "Referrals", icon: Gift },
+  { to: "/dashboard/engagement", label: "Engagement", icon: TrendingUp },
   { to: "/dashboard/billing", label: "Billing", icon: CreditCard },
 ];
 

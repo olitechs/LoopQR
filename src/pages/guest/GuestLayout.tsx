@@ -38,6 +38,15 @@ import {
   type GuestOrderType,
   type GuestTab,
 } from "@/lib/guest";
+import {
+  fetchGuestEngagement,
+  postGuestAction,
+  trackedOrderToCartLines,
+  type GuestActionResult,
+  type GuestEngagement,
+  type GuestFavorite,
+  type GuestTrackedOrder,
+} from "@/lib/guestEngagement";
 import { useSound } from "@/lib/sound";
 
 export type GuestContextValue = {
@@ -67,6 +76,17 @@ export type GuestContextValue = {
   dismissReceipt: () => void;
   sessionId: string;
   navigateTab: (tab: GuestTab) => void;
+  engagement: GuestEngagement | null;
+  engagementLoading: boolean;
+  reloadEngagement: () => void;
+  runEngagementAction: (
+    action: string,
+    payload?: Record<string, unknown>,
+  ) => Promise<GuestActionResult>;
+  favoritesById: Record<string, GuestFavorite>;
+  toggleFavorite: (item: GuestCatalogItem) => void;
+  reorderOrder: (order: GuestTrackedOrder) => void;
+  unreadCount: number;
 };
 
 const GuestContext = createContext<GuestContextValue | null>(null);
@@ -84,6 +104,10 @@ function tabFromPath(pathname: string): GuestTab {
   if (/\/order\/?$/.test(pathname)) return "order";
   if (/\/concierge\/?$/.test(pathname)) return "ai";
   if (/\/card\/?$/.test(pathname)) return "card";
+  if (/\/book\/?$/.test(pathname)) return "book";
+  if (/\/offers\/?$/.test(pathname)) return "offers";
+  if (/\/profile\/?$/.test(pathname)) return "profile";
+  if (/\/notifications\/?$/.test(pathname)) return "notifications";
   return "home";
 }
 
@@ -110,6 +134,8 @@ export default function GuestLayout() {
   const [orderError, setOrderError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<GuestOrderReceipt | null>(null);
   const [sessionId] = useState(createGuestSessionId);
+  const [engagement, setEngagement] = useState<GuestEngagement | null>(null);
+  const [engagementLoading, setEngagementLoading] = useState(false);
 
   const activeTab = tabFromPath(location.pathname);
 
@@ -179,6 +205,115 @@ export default function GuestLayout() {
     void loadCatalog(businessSlug, controller.signal);
     return () => controller.abort();
   }, [data?.business.slug, loadCatalog]);
+
+  const loadEngagement = useCallback(async () => {
+    if (!token) return;
+    setEngagementLoading(true);
+    try {
+      const next = await fetchGuestEngagement(token);
+      setEngagement(next);
+    } catch {
+      // Engagement extras are optional: screens degrade to empty states.
+      setEngagement(null);
+    } finally {
+      setEngagementLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadEngagement();
+  }, [loadEngagement]);
+
+  // While an order is in flight, poll so its status card stays live.
+  const hasActiveOrder = Boolean(engagement?.activeOrder);
+  useEffect(() => {
+    if (!hasActiveOrder) return;
+    const id = window.setInterval(() => {
+      void loadEngagement();
+    }, 20000);
+    return () => window.clearInterval(id);
+  }, [hasActiveOrder, loadEngagement]);
+
+  const runEngagementAction = useCallback(
+    async (action: string, payload: Record<string, unknown> = {}) => {
+      const result = await postGuestAction(token, action, payload);
+      void loadEngagement();
+      return result;
+    },
+    [loadEngagement, token],
+  );
+
+  const favoritesById = useMemo<Record<string, GuestFavorite>>(
+    () =>
+      Object.fromEntries(
+        (engagement?.favorites ?? []).map((f) => [f.itemId, f]),
+      ) as Record<string, GuestFavorite>,
+    [engagement],
+  );
+
+  function toggleFavorite(item: GuestCatalogItem) {
+    const isFav = Boolean(favoritesById[item.id]);
+    setEngagement((prev) =>
+      prev
+        ? {
+            ...prev,
+            favorites: isFav
+              ? prev.favorites.filter((f) => f.itemId !== item.id)
+              : [
+                  ...prev.favorites,
+                  {
+                    itemId: item.id,
+                    alertRestock: false,
+                    alertPriceDrop: false,
+                    priceAtSaveCents: item.price_cents,
+                  },
+                ],
+          }
+        : prev,
+    );
+    void runEngagementAction("toggle_favorite", {
+      itemId: item.id,
+      favorite: !isFav,
+    }).catch(() => {
+      toast.error("Couldn't update your favorites.");
+      void loadEngagement();
+    });
+  }
+
+  function reorderOrder(order: GuestTrackedOrder) {
+    const lines = trackedOrderToCartLines(order);
+    if (lines.length === 0) {
+      toast.error("That order has no items left to reorder.");
+      return;
+    }
+    const catalogById = new Map((catalog?.items ?? []).map((i) => [i.id, i]));
+    const merged = new Map<string, GuestOrderLine>();
+    for (const line of lines) {
+      const fresh = catalogById.get(line.item_id);
+      const base: GuestOrderLine = fresh
+        ? {
+            item_id: fresh.id,
+            name: fresh.name,
+            qty: line.qty,
+            price_cents: fresh.price_cents,
+            currency: fresh.currency,
+          }
+        : line;
+      const existing = merged.get(base.item_id);
+      merged.set(
+        base.item_id,
+        existing
+          ? { ...existing, qty: Math.min(99, existing.qty + base.qty) }
+          : base,
+      );
+    }
+    setReceipt(null);
+    setOrderError(null);
+    setCart([...merged.values()]);
+    play("tap");
+    toast.success("Order added to your basket");
+    navigateTab("order");
+  }
 
   useEffect(() => {
     if (!data) return;
@@ -295,8 +430,11 @@ export default function GuestLayout() {
         currency: result.currency || fallbackTotal.currency,
         note: note.trim(),
         whatsappUrl: result.whatsapp_url ?? null,
+        pointsAwarded:
+          typeof result.points_awarded === "number" ? result.points_awarded : undefined,
       });
       setCart([]);
+      window.setTimeout(() => void loadEngagement(), 600);
       setNote("");
       play("success");
       toast.success("Order sent to the team");
@@ -396,6 +534,30 @@ export default function GuestLayout() {
           subtitle: `Your loyalty card at ${business.name}.`,
           eyebrow: "Your loyalty card",
         };
+      case "book":
+        return {
+          title: "Bookings",
+          subtitle: "Reserve a table or request a service.",
+          eyebrow: business.name,
+        };
+      case "offers":
+        return {
+          title: "Offers",
+          subtitle: "Rewards and treats picked for you.",
+          eyebrow: business.name,
+        };
+      case "profile":
+        return {
+          title: "Your profile",
+          subtitle: "Preferences that speed up every visit.",
+          eyebrow: business.name,
+        };
+      case "notifications":
+        return {
+          title: "Notifications",
+          subtitle: "Order, booking and loyalty updates.",
+          eyebrow: business.name,
+        };
       case "home":
       default:
         return {
@@ -441,6 +603,14 @@ export default function GuestLayout() {
     },
     sessionId,
     navigateTab,
+    engagement,
+    engagementLoading,
+    reloadEngagement: () => void loadEngagement(),
+    runEngagementAction,
+    favoritesById,
+    toggleFavorite,
+    reorderOrder,
+    unreadCount: engagement?.unreadCount ?? 0,
   };
 
   return (
@@ -452,6 +622,11 @@ export default function GuestLayout() {
             title={header.title}
             subtitle={header.subtitle}
             eyebrow={header.eyebrow}
+            unreadCount={engagement?.unreadCount ?? 0}
+            onNotifications={() => navigate(guestTabPath(token, "notifications"))}
+            onProfile={() => navigate(guestTabPath(token, "profile"))}
+            profileFirstName={engagement?.profile.firstName ?? customer.firstName}
+            profilePhotoUrl={engagement?.profile.photoUrl ?? null}
           />
 
           <main className="flex-1 px-4 pb-28 pt-4">

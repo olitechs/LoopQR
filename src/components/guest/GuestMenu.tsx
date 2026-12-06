@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   Check,
+  Heart,
   LayoutGrid,
   Plus,
   RefreshCw,
@@ -22,6 +23,10 @@ type GuestMenuProps = {
   onAdd: (item: GuestCatalogItem) => void;
   onRetry: () => void;
   onAsk: () => void;
+  favoritesById?: Record<string, unknown>;
+  orderFrequency?: Record<string, number>;
+  dietaryPreferences?: string[];
+  onToggleFavorite?: (item: GuestCatalogItem) => void;
 };
 
 const POPULAR_PATTERN = /popular|best.?seller|favourite|favorite|signature/i;
@@ -42,18 +47,36 @@ function groupByCategory(
   }));
 }
 
+function matchesDietary(item: GuestCatalogItem, prefs: string[]): boolean {
+  if (prefs.length === 0) return false;
+  const haystack = [item.name, item.category ?? "", ...item.tags].join(" ").toLowerCase();
+  const allergens = new Set(item.allergens.map((a) => a.trim().toLowerCase()));
+  return prefs.some((p) => {
+    const token = p.trim().toLowerCase();
+    return token.length > 0 && haystack.includes(token) && !allergens.has(token);
+  });
+}
+
 function ItemRow({
   item,
   brandColor,
   quantity,
   ordering,
   onAdd,
+  isFavorite,
+  usual,
+  dietaryMatch,
+  onToggleFavorite,
 }: {
   item: GuestCatalogItem;
   brandColor: string;
   quantity: number;
   ordering: boolean;
   onAdd: (item: GuestCatalogItem) => void;
+  isFavorite?: boolean;
+  usual?: boolean;
+  dietaryMatch?: boolean;
+  onToggleFavorite?: (item: GuestCatalogItem) => void;
 }) {
   const color = normalizeHexColor(brandColor);
   const text = readableTextColor(color);
@@ -97,7 +120,40 @@ function ItemRow({
             ))}
           </div>
         ) : null}
+        {usual || dietaryMatch ? (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {usual ? (
+              <span
+                className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                style={{ backgroundColor: withAlpha(color, 0.14), color }}
+              >
+                Your usual order
+              </span>
+            ) : null}
+            {dietaryMatch ? (
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                Matches your preferences
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        {item.variants.length > 0 ? (
+          <div className="mt-1.5 space-y-0.5">
+            {item.variants.slice(0, 3).map((variant, vi) => (
+              <p key={vi} className="truncate text-[11px] text-stone-500">
+                <span className="font-semibold">{variant.name ?? "Options"}:</span>{" "}
+                {(variant.options ?? []).join(" · ")}
+              </p>
+            ))}
+          </div>
+        ) : null}
+        {item.stock_quantity != null && item.stock_quantity <= 5 ? (
+          <p className="mt-1 text-[11px] font-semibold text-amber-600">
+            Only {item.stock_quantity} left
+          </p>
+        ) : null}
       </div>
+      <div className="flex shrink-0 flex-col gap-1.5">
       {ordering ? (
         <button
           type="button"
@@ -120,6 +176,22 @@ function ItemRow({
           Ask our team
         </span>
       )}
+      {onToggleFavorite ? (
+        <button
+          type="button"
+          onClick={() => onToggleFavorite(item)}
+          aria-label={isFavorite ? `Remove ${item.name} from favorites` : `Save ${item.name} to favorites`}
+          aria-pressed={Boolean(isFavorite)}
+          className="flex h-9 w-9 items-center justify-center rounded-xl border border-stone-200 bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+        >
+          <Heart
+            className="h-4 w-4"
+            style={{ color: isFavorite ? color : "#A8A29E", fill: isFavorite ? color : "transparent" }}
+            aria-hidden="true"
+          />
+        </button>
+      ) : null}
+      </div>
     </li>
   );
 }
@@ -133,6 +205,10 @@ export function GuestMenu({
   onAdd,
   onRetry,
   onAsk,
+  favoritesById = {},
+  orderFrequency = {},
+  dietaryPreferences = [],
+  onToggleFavorite,
 }: GuestMenuProps) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
@@ -343,6 +419,10 @@ export function GuestMenu({
                 quantity={cart[item.id] ?? 0}
                 ordering={ordering}
                 onAdd={onAdd}
+                isFavorite={Boolean(favoritesById[item.id])}
+                usual={(orderFrequency[item.id] ?? 0) >= 2}
+                dietaryMatch={matchesDietary(item, dietaryPreferences)}
+                onToggleFavorite={onToggleFavorite}
               />
             ))}
           </ul>
@@ -395,6 +475,10 @@ export function GuestMenu({
                       quantity={cart[item.id] ?? 0}
                       ordering={ordering}
                       onAdd={onAdd}
+                      isFavorite={Boolean(favoritesById[item.id])}
+                      usual={(orderFrequency[item.id] ?? 0) >= 2}
+                      dietaryMatch={matchesDietary(item, dietaryPreferences)}
+                      onToggleFavorite={onToggleFavorite}
                     />
                   ))}
                 </ul>

@@ -40,6 +40,11 @@ const GuestMenuPage = lazy(() => import("@/pages/guest/GuestMenuPage"));
 const GuestOrderPage = lazy(() => import("@/pages/guest/GuestOrderPage"));
 const GuestConciergePage = lazy(() => import("@/pages/guest/GuestConciergePage"));
 const GuestCardPage = lazy(() => import("@/pages/guest/GuestCardPage"));
+const GuestBookPage = lazy(() => import("@/pages/guest/GuestBookPage"));
+const GuestOffersPage = lazy(() => import("@/pages/guest/GuestOffersPage"));
+const GuestProfilePage = lazy(() => import("@/pages/guest/GuestProfilePage"));
+const GuestNotificationsPage = lazy(() => import("@/pages/guest/GuestNotificationsPage"));
+const Engagement = lazy(() => import("@/pages/dashboard/Engagement"));
 const PlatformImpersonate = lazy(() => import("@/pages/PlatformImpersonate"));
 
 const SuperLogin = lazy(() => import("@/pages/super/SuperLogin"));
@@ -149,6 +154,7 @@ export default function App() {
                     <Route path="orders" element={<DashboardElement><Orders /></DashboardElement>} />
                     <Route path="menu" element={<DashboardElement><Menu /></DashboardElement>} />
                     <Route path="referrals" element={<DashboardElement><Referrals /></DashboardElement>} />
+                    <Route path="engagement" element={<DashboardElement><Engagement /></DashboardElement>} />
                   </Route>
                 </Route>
                 <Route
@@ -196,6 +202,38 @@ export default function App() {
                     element={
                       <Suspense fallback={null}>
                         <GuestCardPage />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="book"
+                    element={
+                      <Suspense fallback={null}>
+                        <GuestBookPage />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="offers"
+                    element={
+                      <Suspense fallback={null}>
+                        <GuestOffersPage />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="profile"
+                    element={
+                      <Suspense fallback={null}>
+                        <GuestProfilePage />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="notifications"
+                    element={
+                      <Suspense fallback={null}>
+                        <GuestNotificationsPage />
                       </Suspense>
                     }
                   />

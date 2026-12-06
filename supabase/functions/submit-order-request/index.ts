@@ -165,6 +165,36 @@ Deno.serve(async (req: Request) => {
     await db.from("order_requests").update({ whatsapp_sent: true }).eq("id", created.id);
   }
 
+  // Loyalty: award points for this order (idempotent per order id).
+  let pointsAwarded = 0;
+  if (customerId && totalCents > 0) {
+    try {
+      const { data: loyalty } = await db
+        .from("loyalty_settings")
+        .select("enabled, cents_per_point")
+        .eq("business_id", business.id)
+        .limit(1)
+        .maybeSingle();
+      if (loyalty?.enabled === true) {
+        const rate = typeof loyalty.cents_per_point === "number" && loyalty.cents_per_point > 0 ? loyalty.cents_per_point : 100;
+        pointsAwarded = Math.floor(totalCents / rate);
+        if (pointsAwarded > 0) {
+          const { error: txErr } = await db.from("loyalty_transactions").insert({
+            business_id: business.id,
+            customer_id: customerId,
+            delta: pointsAwarded,
+            reason: "order_earn",
+            note: `Order ${orderRef}`,
+            reference_type: "order_request",
+            reference_id: created.id,
+            idempotency_key: `order:${created.id}`,
+          });
+          if (txErr) pointsAwarded = 0;
+        }
+      }
+    } catch { /* points are best-effort; never fail the order */ }
+  }
+
   // Notify owner through MessagingProvider (best-effort).
   await notifyOwner(
     db,
@@ -180,6 +210,7 @@ Deno.serve(async (req: Request) => {
     currency,
     items: lineItems,
     whatsapp_url: whatsappUrl,
+    points_awarded: pointsAwarded,
     confirmation: "Show this to our team.",
   });
 });

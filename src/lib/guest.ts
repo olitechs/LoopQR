@@ -1,6 +1,15 @@
 import type { RewardStatus } from "@/lib/rewards";
 
-export type GuestTab = "home" | "menu" | "order" | "ai" | "card";
+export type GuestTab =
+  | "home"
+  | "menu"
+  | "order"
+  | "ai"
+  | "card"
+  | "book"
+  | "offers"
+  | "profile"
+  | "notifications";
 
 export type GuestOrderType = "takeaway" | "dine-in";
 
@@ -62,6 +71,8 @@ export type GuestCatalogItem = {
   duration_minutes: number | null;
   image_url: string | null;
   featured: boolean;
+  stock_quantity: number | null;
+  variants: Array<{ name?: string; options?: string[] }>;
 };
 
 export type GuestCatalog = {
@@ -96,6 +107,7 @@ export type GuestOrderSubmission = {
     price_cents: number | null;
   }>;
   whatsapp_url?: string | null;
+  points_awarded?: number;
   confirmation?: string;
 };
 
@@ -108,6 +120,7 @@ export type GuestOrderReceipt = {
   currency: string;
   note: string;
   whatsappUrl?: string | null;
+  pointsAwarded?: number;
 };
 
 export type AssistantEvent =
@@ -243,6 +256,11 @@ function normalizeCatalogItem(
       typeof item.duration_minutes === "number" ? item.duration_minutes : null,
     image_url: item.image_url ?? null,
     featured: item.featured === true,
+    stock_quantity:
+      typeof item.stock_quantity === "number" ? item.stock_quantity : null,
+    variants: Array.isArray(item.variants)
+      ? (item.variants as GuestCatalogItem["variants"])
+      : [],
   };
 }
 
@@ -484,6 +502,14 @@ export function guestTabPath(token: string, tab: GuestTab): string {
       return `${base}/concierge`;
     case "card":
       return `${base}/card`;
+    case "book":
+      return `${base}/book`;
+    case "offers":
+      return `${base}/offers`;
+    case "profile":
+      return `${base}/profile`;
+    case "notifications":
+      return `${base}/notifications`;
     case "home":
     default:
       return base;

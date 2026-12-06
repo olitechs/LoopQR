@@ -11,7 +11,8 @@
     "admin:create": "node scripts/create-platform-admin.mjs",
     "check:edge": "node scripts/check-edge-functions.mjs",
     "test:pos": "node --test tests/pos-providers.test.mjs",
-    "check": "npm run build && npm run check:edge && npm run test:pos"
+    "test:retention": "node --test tests/guest-retention.test.mjs",
+    "check": "npm run build && npm run check:edge && npm run test:pos && npm run test:retention"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

@@ -62,11 +62,27 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  // Resolve the guest from their dashboard token when provided, so the
+  // reservation shows up in their app and status notifications reach them.
+  let customerId: string | null = null;
+  if (parsed.customer_token) {
+    try {
+      const { data: customer } = await db
+        .from("customers")
+        .select("id")
+        .eq("business_id", business.id)
+        .eq("dashboard_token", parsed.customer_token)
+        .limit(1)
+        .maybeSingle();
+      customerId = customer?.id ?? null;
+    } catch { /* anonymous booking still allowed */ }
+  }
+
   const { data: created, error } = await db
     .from("booking_requests")
     .insert({
       business_id: business.id,
-      customer_id: null,
+      customer_id: customerId,
       item_id: itemId,
       preferred_time: parsed.preferred_time ?? null,
       contact_name: parsed.contact_name,

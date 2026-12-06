@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type {
   GuestCatalog,
+  GuestCatalogItem,
   GuestOrderLine,
   GuestOrderReceipt,
   GuestOrderType,
@@ -40,6 +41,11 @@ type GuestOrderProps = {
   onBrowseMenu: () => void;
   onShareWhatsApp: () => void;
   onDismissReceipt: () => void;
+  onBookNext?: () => void;
+  suggestedItem?: GuestCatalogItem | null;
+  onAddSuggested?: () => void;
+  usualOrderLabel?: string;
+  onReorderUsual?: () => void;
 };
 
 export function GuestOrder({
@@ -61,6 +67,11 @@ export function GuestOrder({
   onBrowseMenu,
   onShareWhatsApp,
   onDismissReceipt,
+  onBookNext,
+  suggestedItem,
+  onAddSuggested,
+  usualOrderLabel,
+  onReorderUsual,
 }: GuestOrderProps) {
   const color = normalizeHexColor(brandColor);
   const text = readableTextColor(color);
@@ -84,7 +95,52 @@ export function GuestOrder({
             {receipt.orderType === "dine-in" ? "Dine in" : "Takeaway"}
             {receipt.name ? ` · ${receipt.name}` : ""}
           </p>
+          {receipt.pointsAwarded != null && receipt.pointsAwarded > 0 ? (
+            <p
+              className="mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-white"
+              style={{ backgroundColor: color }}
+            >
+              +{receipt.pointsAwarded} loyalty points earned
+            </p>
+          ) : null}
         </section>
+
+        {onBookNext || suggestedItem ? (
+          <section
+            aria-label="While you wait"
+            className="rounded-2xl border px-4 py-3"
+            style={{
+              borderColor: withAlpha(color, 0.25),
+              backgroundColor: withAlpha(color, 0.06),
+            }}
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500">
+              While you wait
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {onBookNext ? (
+                <button
+                  type="button"
+                  onClick={onBookNext}
+                  className="inline-flex h-9 items-center rounded-xl px-3 text-xs font-semibold shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+                  style={{ backgroundColor: color, color: text }}
+                >
+                  Book your next visit
+                </button>
+              ) : null}
+              {suggestedItem && onAddSuggested ? (
+                <button
+                  type="button"
+                  onClick={onAddSuggested}
+                  className="inline-flex h-9 items-center rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-800 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+                  aria-label={`Add ${suggestedItem.name} to a new order`}
+                >
+                  Add {suggestedItem.name} next time
+                </button>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
 
         <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-card">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-400">
@@ -170,6 +226,28 @@ export function GuestOrder({
           <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
           Browse menu
         </button>
+        {usualOrderLabel && onReorderUsual ? (
+          <button
+            type="button"
+            onClick={onReorderUsual}
+            className="mt-4 block w-full rounded-2xl border px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+            style={{
+              borderColor: withAlpha(color, 0.3),
+              backgroundColor: withAlpha(color, 0.06),
+            }}
+            aria-label={`Reorder your usual: ${usualOrderLabel}`}
+          >
+            <span className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500">
+              Your usual order
+            </span>
+            <span className="mt-0.5 block truncate text-sm font-semibold text-stone-900">
+              {usualOrderLabel}
+            </span>
+            <span className="mt-1 block text-xs font-bold" style={{ color }}>
+              Tap to add it all →
+            </span>
+          </button>
+        ) : null}
       </div>
     );
   }

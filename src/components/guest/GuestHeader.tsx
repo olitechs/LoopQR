@@ -1,3 +1,5 @@
+import { Bell } from "lucide-react";
+
 import type { GuestBusiness } from "@/lib/guest";
 import { normalizeHexColor, readableTextColor } from "@/lib/color";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -7,6 +9,11 @@ type GuestHeaderProps = {
   title: string;
   subtitle?: string | null;
   eyebrow?: string | null;
+  unreadCount?: number;
+  onNotifications?: () => void;
+  onProfile?: () => void;
+  profileFirstName?: string | null;
+  profilePhotoUrl?: string | null;
 };
 
 function darken(hex: string, factor: number): string {
@@ -22,6 +29,11 @@ export function GuestHeader({
   title,
   subtitle,
   eyebrow,
+  unreadCount = 0,
+  onNotifications,
+  onProfile,
+  profileFirstName,
+  profilePhotoUrl,
 }: GuestHeaderProps) {
   const color = normalizeHexColor(business.brand_color);
   const textColor = readableTextColor(color);
@@ -65,6 +77,42 @@ export function GuestHeader({
             <p className="truncate text-xs font-medium" style={{ color: mutedColor }}>
               {business.name}
             </p>
+          ) : null}
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {onNotifications ? (
+            <button
+              type="button"
+              onClick={onNotifications}
+              aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+              className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              style={{ color: textColor }}
+            >
+              <Bell className="h-4.5 w-4.5" aria-hidden="true" />
+              {unreadCount > 0 ? (
+                <span
+                  className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white"
+                  aria-hidden="true"
+                >
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
+          {onProfile ? (
+            <button
+              type="button"
+              onClick={onProfile}
+              aria-label="Your profile"
+              className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-white/20 text-xs font-bold transition-colors hover:bg-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              style={{ color: textColor }}
+            >
+              {profilePhotoUrl ? (
+                <img src={profilePhotoUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                (profileFirstName?.trim()[0] ?? "G").toUpperCase()
+              )}
+            </button>
           ) : null}
         </div>
       </div>

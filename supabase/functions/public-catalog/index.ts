@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
   const { data: settings } = await db.from("assistant_settings").select("enabled, assistant_name, greeting, allow_ordering").eq("business_id", business.id).maybeSingle();
   const { data: items } = await db
     .from("catalog_items")
-    .select("id, category, name, description, price_cents, currency, tags, allergens, duration_minutes, available, image_url, featured")
+    .select("id, category, name, description, price_cents, currency, tags, allergens, duration_minutes, available, image_url, featured, stock_quantity, variants")
     .eq("business_id", business.id)
     .eq("available", true)
     .order("sort_order", { ascending: true })
@@ -58,6 +58,8 @@ Deno.serve(async (req: Request) => {
       duration_minutes: typeof it.duration_minutes === "number" ? it.duration_minutes : null,
       image_url: it.image_url ?? null,
       featured: it.featured === true,
+      stock_quantity: typeof it.stock_quantity === "number" ? it.stock_quantity : null,
+      variants: Array.isArray(it.variants) ? it.variants : [],
     })),
   });
 });
