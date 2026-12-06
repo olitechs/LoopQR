@@ -705,7 +705,7 @@ commit;
 --    insert into public.business_members (business_id, user_id, role)
 --    select b.id, '<auth-user-id>', 'owner'
 --    from public.businesses b
---    where b.slug = 'bella-casa'
+--    where b.slug = 'visiwa-beach-restaurant'
 --    on conflict (business_id, user_id) do nothing;
 --
 -- 3. Optional platform admin:

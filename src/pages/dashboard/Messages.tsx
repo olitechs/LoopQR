@@ -20,7 +20,7 @@ import type { AutomationRow, MessageLogRow, MessageTemplateRow } from "@/lib/das
 const VARIABLES = ["{{first_name}}", "{{business_name}}", "{{reward_code}}", "{{reward_title}}", "{{reward_link}}", "{{review_link}}", "{{expires_at}}", "{{phone}}", "{{email}}"];
 const SAMPLE_VARS: Record<string, string> = {
   "{{first_name}}": "Jamie",
-  "{{business_name}}": "Bella Casa",
+  "{{business_name}}": "Visiwa Beach Restaurant",
   "{{reward_code}}": "JA-7K2Q",
   "{{reward_title}}": "Free appetizer",
   "{{reward_link}}": "https://app.example/r/JA-7K2Q",

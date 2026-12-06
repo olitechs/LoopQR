@@ -125,85 +125,15 @@ grant all on table public.reward_templates, public.rewards,
   to service_role;
 
 -- ---------------------------------------------------------------------------
--- Seed reward templates (one active per business)
--- ---------------------------------------------------------------------------
-
-insert into public.reward_templates (
-  business_id,
-  title,
-  description,
-  type,
-  value,
-  valid_days,
-  terms
-)
-select
-  b.id,
-  seed.title,
-  seed.description,
-  seed.type,
-  seed.value,
-  seed.valid_days,
-  seed.terms
-from (
-  values
-    (
-      'bella-casa',
-      'Free appetizer',
-      'Enjoy one free appetizer with any entrée.',
-      'free_item',
-      null::numeric,
-      14,
-      'One per customer. Dine-in only. Cannot be combined with other offers.'
-    ),
-    (
-      'luna-boutique',
-      '10% off your next purchase',
-      'Take 10% off one item on your next visit.',
-      'percent',
-      10::numeric,
-      30,
-      'One per customer. Excludes sale items. Present this code at checkout.'
-    ),
-    (
-      'glow-studio',
-      'Free add-on service',
-      'Add a complimentary add-on to your next appointment.',
-      'free_item',
-      null::numeric,
-      30,
-      'One per customer. Appointment required. Subject to availability.'
-    )
-) as seed(slug, title, description, type, value, valid_days, terms)
-join public.businesses b on b.slug = seed.slug
-where not exists (
-  select 1
-  from public.reward_templates t
-  where t.business_id = b.id
-    and t.title = seed.title
-);
-
--- ---------------------------------------------------------------------------
--- Seed staff PIN 1234 (bcrypt, cost 10)
+-- Reward templates
 --
--- Change a PIN by generating a new hash with `scripts/hash-staff-pin.mjs` and
--- running:
---   update public.businesses
---   set staff_pin_hash = '<new hash>'
---   where slug = 'bella-casa';
+-- No demo templates are seeded by this migration. The real business's
+-- template is seeded in 20261220000000_real_business_setup.sql, and additional
+-- businesses get a template through the dashboard.
 -- ---------------------------------------------------------------------------
 
-update public.businesses
-set staff_pin_hash = '$2a$10$jZE03MrGBHC8LnmqNsJywu67RM0g1GlksqCuA.OqCjaMibhEitnw.'
-where slug = 'bella-casa' and staff_pin_hash is null;
-
-update public.businesses
-set staff_pin_hash = '$2a$10$WVW9ZH89cAP/3m2nYnfHfuKcvdD1nPjdoNzgr6H2aboJBPz7Xo3v2'
-where slug = 'luna-boutique' and staff_pin_hash is null;
-
-update public.businesses
-set staff_pin_hash = '$2a$10$lgs7Xo2ZlUv9O07961X1iO.98iXvAsYH3B5ygMA9O1cU1B6aeR69.'
-where slug = 'glow-studio' and staff_pin_hash is null;
+-- Staff PINs are deliberately not seeded. Set a real PIN in Dashboard →
+-- Settings (or with scripts/hash-staff-pin.mjs) before using staff redemption.
 
 notify pgrst, 'reload schema';
 

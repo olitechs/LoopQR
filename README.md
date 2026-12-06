@@ -44,7 +44,7 @@ Or, with the Supabase CLI linked to your project:
 supabase db push
 ```
 
-Phase 1 creates `businesses`, `qr_codes`, and `scans`, enables RLS, and seeds three sample businesses and seven QR codes.
+Phase 1 creates `businesses`, `qr_codes`, and `scans`, enables RLS, and seeds the single real business (Visiwa Beach Restaurant). Its QR locations, catalog, rewards, and messaging defaults are seeded by `20261220000000_real_business_setup.sql`.
 
 Phase 2 creates:
 
@@ -57,11 +57,8 @@ Phase 3 creates:
 - `reward_templates` — the offer definition (`free_item`, `percent`, `amount`, or `custom`), validity window, terms, and active flag.
 - `rewards` — one row per issued reward: unique `code`, `status` (`active` / `redeemed` / `expired`), issue/expiry/redeemed timestamps, and optional `redeemed_by`.
 - `function_rate_attempts` — hashed-IP attempt log for the public reward lookup and failed staff PINs.
-- One active template per sample business:
-  - Bella Casa — **Free appetizer**, 14 days
-  - Luna Boutique — **10% off your next purchase**, 30 days
-  - Glow Studio — **Free add-on service**, 30 days
-- A demo staff PIN of `1234` for each business (bcrypt, cost 10). **Change this before using a real venue.**
+- No reward templates are seeded by this migration. The real business's **Free appetizer** welcome template (with a **Free dessert** milestone at 5 visits) is seeded in `20261220000000_real_business_setup.sql`.
+- No staff PIN is seeded. Set a real PIN in **Dashboard → Settings** (or with `scripts/hash-staff-pin.mjs`) before using staff redemption.
 
 Reward tables have RLS enabled, no public policies, and no privileges for `anon` or `authenticated`. All reward reads/writes go through service-role Edge Functions.
 
@@ -81,10 +78,7 @@ Phase 5 creates:
 - `review_tokens` — one stable token per redeemed reward, 48 crypto-random URL-safe characters, a 30-day expiry, and `used_at`. A partial unique index on `reward_id` keeps retries idempotent.
 - `feedback` — one rating per token, optional private comment, `contact_ok`, the platform the customer tapped, and a `new` / `in_progress` / `resolved` status.
 - An active `review_request` automation and SMS/email templates for every business: **3 hours** after a restaurant visit, **24 hours** after a boutique or service visit.
-- Demo review settings:
-  - Bella Casa — Google, TripAdvisor, and Yelp
-  - Luna Boutique — TripAdvisor only
-  - Glow Studio — Google and Yelp
+- No demo review settings are seeded. The owner adds Google/TripAdvisor/Yelp links in Dashboard → Reviews; the real business starts with them empty until then.
 
 Review tables have RLS enabled, no public policies, and no privileges for `anon` or `authenticated`. Customer phone and email never leave the service role except inside the owner-only low-rating email.
 
@@ -157,16 +151,7 @@ supabase secrets set \
 
 ### Local mock backend
 
-`npm run dev` talks to whatever `VITE_SUPABASE_URL` points at. For offline UI and flow QA, a mock Supabase server lives at `%TEMP%\opencode\loopqr-mock-supabase.mjs` and listens on `http://127.0.0.1:54321`. Point `VITE_SUPABASE_URL` at it and  The mock seeds the three businesses, rewards, review links, and six feedback rows on every start.
-
-Useful mock review links (also printed on start):
-
-```text
-http://127.0.0.1:5173/feedback/demo-bella-active-review-token-0001   # active, 3 platforms
-http://127.0.0.1:5173/feedback/demo-luna-active-review-token-0002    # active, TripAdvisor only
-http://127.0.0.1:5173/feedback/demo-glow-expired-review-token-003    # expired
-http://127.0.0.1:5173/feedback/demo-bella-used-review-token-00004    # already submitted
-```
+`npm run dev` talks to whatever `VITE_SUPABASE_URL` points at. For offline UI and flow QA, a mock Supabase server lives at `%TEMP%\opencode\loopqr-mock-supabase.mjs` and listens on `http://127.0.0.1:54321`. Point `VITE_SUPABASE_URL` at it. On start it prints the review links for the tenants it seeds; use those URLs to exercise the feedback flow.
 
 ## 5. Run
 
@@ -191,7 +176,7 @@ A phone cannot reach `localhost` on your computer. Use your computer's LAN IPv4 
 Generate a bcrypt hash locally:
 
 ```bash
-npm run hash-pin -- 1234
+npm run hash-pin -- <pin>
 ```
 
 Then update the business:
@@ -199,26 +184,26 @@ Then update the business:
 ```sql
 update public.businesses
 set staff_pin_hash = '<hash from the command above>'
-where slug = 'bella-casa';
+where slug = 'visiwa-beach-restaurant';
 ```
 
 The PIN is 4–8 digits. Staff enter it once per device and it stays in `sessionStorage` for 8 hours. A wrong PIN clears the saved value.
 
 ## Changing a reward template
 
-The newest active template with the earliest `created_at` is used for new signups. Deactivate an old template and insert a new one:
+The oldest active template is used for new signups (the template with the earliest `created_at`). Deactivate an old template and insert a new one:
 
 ```sql
 update public.reward_templates
 set active = false
-where business_id = (select id from public.businesses where slug = 'bella-casa');
+where business_id = (select id from public.businesses where slug = 'visiwa-beach-restaurant');
 
 insert into public.reward_templates
   (business_id, title, description, type, value, valid_days, terms)
 select id, 'Free dessert', 'One free dessert with any entrée.', 'free_item', null, 14,
        'One per customer.'
 from public.businesses
-where slug = 'bella-casa';
+where slug = 'visiwa-beach-restaurant';
 ```
 
 Already-issued rewards keep the expiry and title they were created with.
@@ -234,8 +219,8 @@ Phases 4–5 ship only a mock `MessagingProvider`:
 
 ```text
 [messaging:mock] simulated sms to +1***42 message=<message-id>
-[messaging:mock] SMS to +1***42: Hi Jamie, thanks for visiting Bella Casa. How was it? Tell us in 10 seconds: https://your-domain.com/feedback/…
-[messaging:mock] Email to j***@example.com subject="How was your visit?": Thanks for visiting Bella Casa…
+[messaging:mock] SMS to +1***42: Hi Jamie, thanks for visiting Visiwa Beach Restaurant. How was it? Tell us in 10 seconds: https://your-domain.com/feedback/…
+[messaging:mock] Email to j***@example.com subject="How was your visit?": Thanks for visiting Visiwa Beach Restaurant…
 ```
 
 View it with:
@@ -249,7 +234,7 @@ or in the dashboard under **Edge Functions → send-message → Logs**. The prov
 Phase 5 adds a second mock send for low-rating alerts:
 
 ```text
-[messaging:mock] Email to o***@example.com subject="Low rating (2/5) for Bella Casa": New low-rating feedback for Bella Casa. …
+[messaging:mock] Email to o***@example.com subject="Low rating (2/5) for Visiwa Beach Restaurant": New low-rating feedback for Visiwa Beach Restaurant. …
 ```
 
 That alert goes through the messaging provider too, but it is owner-only and never replies to the customer.
@@ -265,8 +250,8 @@ That alert goes through the messaging provider too, but it is owner-only and nev
 
 ## Phase 1 acceptance checks
 
-- Open `/b/bella-casa`, `/b/luna-boutique`, `/b/glow-studio` — each uses a different color, name, and database headline.
-- Open `/b/bella-casa?q=bella-table-1`, then check Supabase:
+- Open `/b/visiwa-beach-restaurant` — it uses the brand color, name, and database headline for Visiwa Beach Restaurant.
+- Open `/b/visiwa-beach-restaurant?q=visiwa-table-1`, then check Supabase:
 
   ```sql
   select business_id, qr_code_id, user_agent, created_at
@@ -280,7 +265,7 @@ That alert goes through the messaging provider too, but it is owner-only and nev
 
 ## Phase 2 acceptance checks
 
-1. Open `/b/bella-casa?q=bella-table-1` in a **390px** viewport.
+1. Open `/b/visiwa-beach-restaurant?q=visiwa-table-1` in a **390px** viewport.
 2. Tap **Claim my reward**.
    - The bottom sheet opens, first name is focused, the submit button is disabled, and the page behind it does not scroll.
    - Pressing Escape or swiping down closes it.
@@ -325,7 +310,7 @@ The consent text stored on each row is built on the server:
 Use a fresh phone number for the first step (`(415) 555-01xx` is reserved for testing).
 
 1. **New signup issues one reward**
-   - Open `/b/bella-casa`, tap **Claim my reward**, submit a new name and phone.
+   - Open `/b/visiwa-beach-restaurant`, tap **Claim my reward**, submit a new name and phone.
    - The success sheet immediately shows a digital gift card with a code like `JA-7K2Q`, a QR code, **Valid until**, terms, an **Active** badge, and **Save this link**.
    - The code starts with the customer's initials and uses only `A–Z` and `2–9` after the dash.
    - Tap **Save this link** — it copies `/r/<code>`.
@@ -338,8 +323,8 @@ Use a fresh phone number for the first step (`(415) 555-01xx` is reserved for te
    - The screen says **Welcome back, Jamie!** and shows the same card/code.
    - `select count(*) from public.rewards where customer_id = '<id>';` stays `1`.
 4. **Staff redeem exactly once**
-   - Open `/staff/redeem/bella-casa` from **Admin → QR → Staff redeem**.
-   - Enter PIN `1234`, then the code (or use **Scan QR**).
+   - Open `/staff/redeem/visiwa-beach-restaurant` from **Admin → QR → Staff redeem**.
+   - Enter the staff PIN you configured, then the code (or use **Scan QR**).
    - The confirmation card shows the customer, reward, status, and expiry.
    - Tap **Mark as redeemed** — a checkmark and **Next customer** appear.
    - Reopen `/r/<code>`: the card shows **Redeemed** with the date.
@@ -348,7 +333,7 @@ Use a fresh phone number for the first step (`(415) 555-01xx` is reserved for te
    - Enter a wrong PIN. The app returns to the PIN step with **Incorrect PIN. Try again.** and clears the saved PIN.
    - Five wrong PINs from the same IP within 15 minutes return `429` until the window passes.
 6. **Cross-business and expired codes are blocked**
-   - A Bella Casa code looked up at `/staff/redeem/glow-studio` returns “No reward with that code at this business.”
+   - A code from one business looked up under a different business's staff-redeem URL returns “No reward with that code at this business.”
    - An expired reward shows **Expired** and has no redeem button. Redemption returns `410`.
 7. **No customer contact data is exposed**
    - `get-reward` returns only the fields listed above. It never returns `phone` or `email`.
@@ -489,7 +474,7 @@ curl -X POST "$SUPABASE_URL/functions/v1/create-review-token" \
    - Each row's **Test** button opens the resolved public URL and only enables when the field is valid.
 
 10. **Redeem queues exactly one review request**
-    - Redeem a reward at `/staff/redeem/bella-casa` with PIN `1234`.
+    - Redeem a reward at `/staff/redeem/visiwa-beach-restaurant` with your staff PIN.
     - `review_tokens` gains one row for that reward; `message_log` gains one `review_request` per enabled channel.
     - `reference_id` equals the reward id, `next_attempt_at` is +3h for a restaurant and +24h for a boutique/service.
     - Redeeming the same reward again does not create a second token or queue another message.

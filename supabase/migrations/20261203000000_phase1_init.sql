@@ -85,68 +85,23 @@ create policy "Public can insert scans"
   to anon, authenticated
   with check (true);
 
--- Seed businesses. Placeholder logos are intentionally null; the UI renders
--- a branded circle with the business initials.
+-- Seed the real business. The logo is intentionally null; the UI renders a
+-- branded circle with the business initials. Additional businesses are created
+-- by the platform admin through the app, not by migrations.
 insert into public.businesses (slug, name, logo_url, brand_color, business_type, headline)
 values
   (
-    'bella-casa',
-    'Bella Casa',
+    'visiwa-beach-restaurant',
+    'Visiwa Beach Restaurant',
     null,
-    '#B45309',
+    '#0D2E24',
     'restaurant',
-    'Your next table treat is waiting.'
-  ),
-  (
-    'luna-boutique',
-    'Luna Boutique',
-    null,
-    '#BE185D',
-    'boutique',
-    'A little thank-you for stopping by.'
-  ),
-  (
-    'glow-studio',
-    'Glow Studio',
-    null,
-    '#0F766E',
-    'service',
-    'Your next glow-up is on us.'
+    'Fresh from the Indian Ocean.'
   )
 on conflict (slug) do nothing;
 
-insert into public.qr_codes (business_id, label, code)
-select b.id, seed.label, seed.code
-from public.businesses b
-join (
-  values
-    ('Table 1', 'bella-table-1'),
-    ('Table 2', 'bella-table-2'),
-    ('Counter', 'bella-counter')
-) as seed(label, code) on true
-where b.slug = 'bella-casa'
-on conflict (code) do nothing;
-
-insert into public.qr_codes (business_id, label, code)
-select b.id, seed.label, seed.code
-from public.businesses b
-join (
-  values
-    ('Fitting Room', 'luna-fitting-room'),
-    ('Register', 'luna-register')
-) as seed(label, code) on true
-where b.slug = 'luna-boutique'
-on conflict (code) do nothing;
-
-insert into public.qr_codes (business_id, label, code)
-select b.id, seed.label, seed.code
-from public.businesses b
-join (
-  values
-    ('Reception', 'glow-reception'),
-    ('Waiting Area', 'glow-waiting-area')
-) as seed(label, code) on true
-where b.slug = 'glow-studio'
-on conflict (code) do nothing;
+-- QR locations and the rest of the real business setup (catalog, assistant,
+-- rewards, billing, messaging defaults) are seeded in
+-- 20261220000000_real_business_setup.sql, after all feature tables exist.
 
 commit;

@@ -209,56 +209,12 @@ set
   active = true;
 
 -- ---------------------------------------------------------------------------
--- Demo review settings for the sample businesses
+-- Review settings
 --
--- These URLs and place IDs are placeholders for local testing. Replace them
--- before pointing a real business at a live review page.
+-- No demo review URLs or place IDs are seeded. The real business's review
+-- settings are left empty until the owner adds them in Dashboard → Reviews
+-- (and are reset in 20261220000000_real_business_setup.sql).
 -- ---------------------------------------------------------------------------
-
-update public.businesses b
-set
-  google_place_id = seed.google_place_id,
-  tripadvisor_url = seed.tripadvisor_url,
-  yelp_url = seed.yelp_url,
-  review_platforms = seed.review_platforms,
-  owner_email = seed.owner_email,
-  owner_notify_low_ratings = true
-from (
-  values
-    (
-      'bella-casa',
-      'ChIJN1t_tDeuEmsRUsoyG83frY4',
-      'https://www.tripadvisor.com/Restaurant_Review-g60763-d1234567-Reviews-Bella_Casa-New_York_City_New_York.html',
-      'https://www.yelp.com/biz/bella-casa-new-york',
-      array['google', 'tripadvisor', 'yelp']::text[],
-      'owner@bellacasa.example'
-    ),
-    (
-      'luna-boutique',
-      null,
-      'https://www.tripadvisor.com/Attraction_Review-g60763-d7654321-Reviews-Luna_Boutique-New_York_City_New_York.html',
-      null,
-      array['tripadvisor']::text[],
-      'owner@lunaboutique.example'
-    ),
-    (
-      'glow-studio',
-      'ChIJN1t_tDeuEmsRUsoyG83frY5',
-      null,
-      'https://www.yelp.com/biz/glow-studio-new-york',
-      array['google', 'yelp']::text[],
-      'owner@glowstudio.example'
-    )
-) as seed(
-  slug,
-  google_place_id,
-  tripadvisor_url,
-  yelp_url,
-  review_platforms,
-  owner_email
-)
-where b.slug = seed.slug
-  and b.owner_email is null;
 
 notify pgrst, 'reload schema';
 
