@@ -5,6 +5,8 @@
 -- Functions use service role for public paths. Never expose private data;
 -- public endpoints expose only referrer first name.
 
+begin;
+
 -- ---------------------------------------------------------------------------
 -- customers additions
 -- ---------------------------------------------------------------------------
@@ -141,6 +143,19 @@ cross join (values
 ) as v(ch, subj, body)
 on conflict do nothing;
 
+-- The automations trigger check predates referrals; allow the
+-- first_redemption trigger used by refer_a_friend below.
+alter table public.automations drop constraint if exists automations_trigger_type_check;
+alter table public.automations add constraint automations_trigger_type_check
+  check (trigger_type in (
+    'immediate',
+    'before_expiry',
+    'inactive_days',
+    'before_birthday',
+    'after_redeem',
+    'first_redemption'
+  ));
+
 -- refer_a_friend automation: marketing, OFF by default, sent once 2 days after first redemption.
 insert into public.automations (business_id, key, name, trigger_type, delay_value, delay_unit, channel, template_key, is_marketing, active)
 select b.id, 'refer_a_friend', 'Refer a friend', 'first_redemption', 2, 'days', ch, 'refer_a_friend', true, false
@@ -230,3 +245,5 @@ returns void language sql security definer set search_path = public, pg_temp as 
 $$;
 revoke execute on function public.increment_referral_count(uuid) from public, anon;
 grant execute on function public.increment_referral_count(uuid) to authenticated, service_role;
+
+commit;
